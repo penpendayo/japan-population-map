@@ -25,17 +25,17 @@ type Hit = { label: string; sub: string; bbox: Bbox };
 
 const UNITS_MIN_ZOOM = 9;
 const BASEMAPS = {
-  gsi: {
-    label: "地理院 淡色地図",
-    tiles: ["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"],
-    maxzoom: 18,
-    attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>',
-  },
   osm: {
     label: "OpenStreetMap",
     tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
     maxzoom: 19,
     attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
+  },
+  gsi: {
+    label: "地理院 淡色地図",
+    tiles: ["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"],
+    maxzoom: 18,
+    attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>',
   },
 } as const;
 type BasemapId = keyof typeof BASEMAPS;
@@ -127,7 +127,7 @@ export default function MapApp() {
   const [yearA, setYearA] = useState<Year>(2020);
   const [yearB, setYearB] = useState<Year>(2025);
   const [popYear, setPopYear] = useState<Year>(2025);
-  const [basemap, setBasemap] = useState<BasemapId>("gsi");
+  const [basemap, setBasemap] = useState<BasemapId>("osm");
   const [zoom, setZoom] = useState(5);
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [places, setPlaces] = useState<Places | null>(null);
@@ -150,7 +150,7 @@ export default function MapApp() {
     const tilesUrl = `${window.location.origin}/tiles/japan.pmtiles`;
     const map = new maplibregl.Map({
       container: containerRef.current!,
-      style: buildStyle("gsi", tilesUrl),
+      style: buildStyle("osm", tilesUrl),
       center: [137.5, 37.2],
       zoom: 4.6,
       minZoom: 4,

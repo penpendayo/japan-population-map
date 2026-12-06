@@ -74,7 +74,7 @@ input {
 }
 .legend {
   position: absolute;
-  left: 10px;
+  right: 10px;
   bottom: 30px;
   z-index: 2;
   width: 240px;
@@ -348,5 +348,96 @@ label.legend-item {
   color: #666;
   font-size: 11px;
   text-decoration: underline;
+  cursor: pointer;
+}
+
+.ranking {
+  border-top: 1px solid #eee;
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.ranking-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+}
+.ranking-order {
+  display: flex;
+}
+.ranking-order button {
+  border: 1px solid #bbb;
+  background: #fff;
+  font-size: 11px;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+.ranking-order button:first-child {
+  border-radius: 4px 0 0 4px;
+  border-right: 0;
+}
+.ranking-order button:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.ranking-order button.on {
+  background: #2166ac;
+  border-color: #2166ac;
+  color: #fff;
+}
+.ranking ol {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  /* パネルの他の部分（約 430px）を除いた高さ。候補の一覧が切れないよう、パネル自体はスクロールさせない */
+  max-height: max(140px, calc(100vh - 500px));
+  overflow-y: auto;
+}
+.ranking li button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 3px 2px;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.ranking li button:hover {
+  background: #eef4fb;
+}
+.rk-no {
+  width: 22px;
+  color: #888;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ranking .swatch {
+  width: 12px;
+  flex: none;
+}
+.rk-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rk-name small {
+  color: #888;
+  margin-left: 4px;
+}
+.rk-val {
+  font-variant-numeric: tabular-nums;
+}
+.ranking-more {
+  width: 100%;
+  margin-top: 4px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: #fafafa;
+  font-size: 11px;
+  padding: 3px 0;
   cursor: pointer;
 }

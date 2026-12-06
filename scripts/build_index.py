@@ -3,6 +3,7 @@
 
 出力:
     public/data/places.json        都道府県・市区町村の名前と範囲（移動・ツールチップ用）
+    public/data/units/<市区町村コード>.json  市区町村内の地区の一覧（ランキング用）
     data/match_report.md           年ごとの対応づけ結果（README に転記する）
 """
 import json
@@ -28,6 +29,8 @@ def main() -> None:
     (PUB / "places.json").write_text(json.dumps({"prefs": prefs, "cities": cities}, ensure_ascii=False,
                                                 separators=(",", ":")), encoding="utf-8")
 
+    write_unit_lists()
+
     # ---- 対応づけ結果
     lines = ["| 年 | 人口表の末端区画 | 対応づけできなかった区画 | 割合 | その人口 | 人口に占める割合 | 地図上で値が無い地区 |",
              "|---|---:|---:|---:|---:|---:|---:|"]
@@ -48,6 +51,38 @@ def main() -> None:
         lines.append(f"| {s['pref']} {s['pref_name']} | " + " | ".join(cells) + " |")
     (ROOT / "data" / "match_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines[:6]))
+
+
+def bbox_of(coords) -> list[float]:
+    xs, ys = [], []
+    for poly in coords:
+        for ring in poly:
+            for x, y in ring:
+                xs.append(x)
+                ys.append(y)
+    return [round(min(xs), 4), round(min(ys), 4), round(max(xs), 4), round(max(ys), 4)]
+
+
+def write_unit_lists() -> None:
+    """市区町村ごとに、地区の [id, 名前, 2010, 2015, 2020, 2025年の人口, 範囲] の一覧を書き出す（値が無い年は null）"""
+    out = PUB / "units"
+    out.mkdir(parents=True, exist_ok=True)
+    for old in out.glob("*.json"):
+        old.unlink()
+    lists: dict[str, list] = {}
+    for p in sorted(WORK.joinpath("units").glob("*.geojsonl")):
+        with p.open(encoding="utf-8") as f:
+            for line in f:
+                ft = json.loads(line)
+                pr = ft["properties"]
+                g = ft["geometry"]
+                coords = g["coordinates"] if g["type"] == "MultiPolygon" else [g["coordinates"]]
+                lists.setdefault(pr["c"], []).append(
+                    [pr["id"], pr.get("n", ""), *[pr.get(f"p{y[2:]}") for y in YEARS], bbox_of(coords)])
+    for code, rows in lists.items():
+        (out / f"{code}.json").write_text(json.dumps(rows, ensure_ascii=False, separators=(",", ":")),
+                                          encoding="utf-8")
+    print(f"地区の一覧: {len(lists)} 市区町村")
 
 
 if __name__ == "__main__":

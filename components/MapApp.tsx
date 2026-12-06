@@ -4,6 +4,7 @@ import * as maplibregl from "maplibre-gl";
 import type { FilterSpecification, MapGeoJSONFeature, StyleSpecification } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Ranking, { type UnitRow } from "@/components/Ranking";
 import SearchBox, { type AreaOption } from "@/components/SearchBox";
 import { geocodeAddress, isShortMapsUrl, parseLocation } from "@/lib/locate";
 import {
@@ -110,15 +111,22 @@ function buildStyle(tilesUrl: string): StyleSpecification {
         "source-layer": "units",
         minzoom: UNITS_MIN_ZOOM,
         paint: {
-          "line-color": ["case", ["boolean", ["feature-state", "hover"], false], "#111", "rgba(90,90,90,0.45)"],
+          "line-color": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false],
+            "#000",
+            ["boolean", ["feature-state", "hover"], false],
+            "#111",
+            "rgba(90,90,90,0.45)",
+          ],
           "line-width": [
             "interpolate",
             ["linear"],
             ["zoom"],
             9,
-            ["case", ["boolean", ["feature-state", "hover"], false], 2.2, 0.15],
+            ["case", ["boolean", ["feature-state", "selected"], false], 3, ["boolean", ["feature-state", "hover"], false], 2.2, 0.15],
             14,
-            ["case", ["boolean", ["feature-state", "hover"], false], 2.6, 0.8],
+            ["case", ["boolean", ["feature-state", "selected"], false], 3.5, ["boolean", ["feature-state", "hover"], false], 2.6, 0.8],
           ],
         },
       },
@@ -196,7 +204,7 @@ export default function MapApp() {
       }),
       "top-right",
     );
-    map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
+    map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-left");
     map.on("zoom", () => setZoom(map.getZoom()));
     setZoom(map.getZoom());
     mapRef.current = map;
@@ -393,6 +401,20 @@ export default function MapApp() {
     markerRef.current?.remove();
     fitAreas(next);
   };
+  // ランキングで選んだ地区へ移動して、枠を強調する
+  const selectedRef = useRef<number | null>(null);
+  const pickUnit = useCallback(
+    (_city: string, row: UnitRow) => {
+      const map = mapRef.current;
+      if (!map) return;
+      if (selectedRef.current != null)
+        map.setFeatureState({ source: "pop", sourceLayer: "units", id: selectedRef.current }, { selected: false });
+      selectedRef.current = row[0];
+      map.setFeatureState({ source: "pop", sourceLayer: "units", id: row[0] }, { selected: true });
+      flyTo(row[6], 13);
+    },
+    [flyTo],
+  );
   const removeArea = (code: string) => {
     const next = areas.filter((a) => a !== code);
     setAreas(next);
@@ -472,6 +494,16 @@ export default function MapApp() {
             </div>
           )}
         </div>
+        <Ranking
+          cities={areas.filter((a) => a.length === 5)}
+          cityName={(c) => cityByCode.get(c)?.name ?? c}
+          mode={mode}
+          yearA={yearA}
+          yearB={yearB}
+          popYear={popYear}
+          hideSmall={fadeSmall}
+          onPick={pickUnit}
+        />
       </div>
 
       <div className="legend">

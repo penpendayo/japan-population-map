@@ -1,0 +1,9 @@
+node_modules/
+.next/
+out/
+data/raw/
+data/work/
+__pycache__/
+*.tsbuildinfo
+next-env.d.ts
+public/maplibre-gl-worker.mjs

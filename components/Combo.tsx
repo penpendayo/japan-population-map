@@ -77,6 +77,8 @@ export default function Combo({
           }, 150)
         }
         onKeyDown={(e) => {
+          // 日本語入力の変換中（変換を確定する Enter など）は何もしない
+          if (e.nativeEvent.isComposing || e.keyCode === 229) return;
           if (e.key === "ArrowDown") {
             e.preventDefault();
             setOpen(true);

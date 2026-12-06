@@ -97,11 +97,20 @@ CHOME_RE = re.compile(r"^\d+(丁目|丁|番町|番|条|号|地割)?$")
 
 
 class Leaf:
-    __slots__ = ("year", "city", "sub", "name", "pop", "hidden_to", "city_name")
+    __slots__ = ("year", "city", "sub", "name", "pop", "hidden_to", "city_name", "parent_name")
 
-    def __init__(self, year, city, sub, name, pop, hidden_to, city_name):
+    def __init__(self, year, city, sub, name, pop, hidden_to, city_name, parent_name=""):
+        self.parent_name = parent_name  # 親の行（大字・町）の名前
         self.year, self.city, self.sub, self.name = year, city, sub, name
         self.pop, self.hidden_to, self.city_name = pop, hidden_to, city_name
+
+
+def decode(b: bytes) -> str:
+    """ほとんどは Shift_JIS(cp932) だが、UTF-8 のファイルも混じっている（2020年 静岡県など）"""
+    try:
+        return b.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return b.decode("cp932")
 
 
 def parse_pop(v: str) -> int | None:
@@ -116,7 +125,7 @@ def parse_pop(v: str) -> int | None:
 def read_gis_csv(year: int, pref: str) -> list[dict]:
     """統計GIS形式（2010/2015/2020）。KEY_CODE, HYOSYO, CITYNAME, NAME, HTKSYORI, HTKSAKI, GASSAN, 人口総数, ..."""
     with zipfile.ZipFile(RAW / f"pop{year}" / f"{pref}.zip") as z:
-        text = z.read(z.namelist()[0]).decode("cp932")
+        text = decode(z.read(z.namelist()[0]))
     rows = list(csv.reader(io.StringIO(text)))
     out = []
     for r in rows[2:]:
@@ -133,7 +142,7 @@ def read_gis_csv(year: int, pref: str) -> list[dict]:
 def read_2025_csv(pref: str) -> list[dict]:
     """統計表ファイル形式（2025）。行番号, 市区町村コード, 町丁字コード, 地域階層レベル, 都道府県名,
     政令市・郡・振興局名, 市区町村名, 大字・町名, 字・丁目名, 人口総数, 男, 女, 世帯数"""
-    text = (RAW / "pop2025" / f"{pref}.csv").read_bytes().decode("cp932")
+    text = decode((RAW / "pop2025" / f"{pref}.csv").read_bytes())
     rows = list(csv.reader(io.StringIO(text)))
     out = []
     for r in rows:
@@ -142,10 +151,10 @@ def read_2025_csv(pref: str) -> list[dict]:
         sub = r[2].strip()
         if sub in ("-", ""):
             sub = ""
-        name = "" if r[7].strip() == "-" else r[7].strip()
+        name = oaza = "" if r[7].strip() == "-" else r[7].strip()
         if r[8].strip() not in ("-", ""):
             name += r[8].strip()
-        out.append({"city": r[1].strip(), "sub": sub, "name": name, "city_name": r[6].strip(),
+        out.append({"city": r[1].strip(), "sub": sub, "name": name, "city_name": r[6].strip(), "oaza": oaza,
                     "htk": "", "htksaki": "", "pop": parse_pop(r[9])})
     return out
 
@@ -176,8 +185,10 @@ def leaves_of(rows: list[dict], year: int) -> tuple[list[Leaf], dict[str, str]]:
             if r["htk"] == "2" and r["htksaki"]:
                 t = r["htksaki"]
                 hidden_to = [s for s in leaf_subs if s == t or s.startswith(t)] or [t]
+            parent = r.get("oaza") or next(
+                (q["name"] for q in rs if q["sub"] != r["sub"] and r["sub"].startswith(q["sub"])), "")
             leaves.append(Leaf(year, city, r["sub"], r["name"], r["pop"], hidden_to,
-                               city_names.get(city) or r["city_name"]))
+                               city_names.get(city) or r["city_name"], parent))
     return leaves, city_names
 
 
@@ -279,6 +290,10 @@ def build_pref(pref: str, code_changes) -> dict:
                 cands = []
                 unknown_cities.add((lf.city, lf.city_name))
             uids = match_leaf(lf, cands, by_city_name, by_city_loose)
+            if not uids and lf.parent_name and norm(lf.parent_name) != norm(lf.name):
+                # この年だけ細かく分かれている（例: 2025年「那賀川町中島」、基準は「那賀川町」）→ 親の名前で
+                uids = match_leaf(Leaf(year, lf.city, lf.sub, lf.parent_name, lf.pop, None, lf.city_name),
+                                  cands, by_city_name, by_city_loose)
             if not uids and cands == [lf.city] and lf.sub:
                 # 名前で見つからない（名前が空、住居表示・町名変更など）→ 同じ市区町村の同じコード
                 uids = sorted({u for k, us in by_code[lf.city].items()

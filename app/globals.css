@@ -5,7 +5,13 @@ html,
 body {
   margin: 0;
   height: 100%;
-  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Hiragino Sans",
+    "Noto Sans JP",
+    "Yu Gothic UI",
+    sans-serif;
   color: #222;
 }
 .app,
@@ -19,7 +25,7 @@ body {
   top: 10px;
   left: 10px;
   width: 290px;
-  max-height: calc(100% - 60px);
+  max-height: calc(100% - 330px);
   overflow-y: auto;
   background: rgba(255, 255, 255, 0.95);
   border-radius: 8px;
@@ -28,28 +34,9 @@ body {
   font-size: 13px;
   z-index: 2;
 }
-.panel.closed {
-  width: auto;
-}
-.panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
 .panel h1 {
   font-size: 15px;
   margin: 0;
-}
-.toggle {
-  border: 1px solid #ccc;
-  background: #fff;
-  border-radius: 4px;
-  width: 26px;
-  height: 26px;
-  cursor: pointer;
-  font-size: 16px;
-  line-height: 1;
 }
 .lead {
   margin: 4px 0 8px;
@@ -98,9 +85,16 @@ input {
   background: #fff;
 }
 .legend {
-  border-top: 1px solid #eee;
-  padding-top: 8px;
-  margin-bottom: 8px;
+  position: absolute;
+  left: 10px;
+  bottom: 30px;
+  z-index: 2;
+  width: 240px;
+  background: rgba(255, 255, 255, 0.95);
+  border-radius: 8px;
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.25);
+  padding: 8px 10px;
+  font-size: 12px;
 }
 .legend-title {
   font-weight: 600;
@@ -112,6 +106,7 @@ input {
   font-weight: normal;
   color: #777;
   font-size: 11px;
+  white-space: nowrap;
 }
 .legend-item {
   display: flex;
@@ -137,6 +132,9 @@ input {
 .search {
   border-top: 1px solid #eee;
   padding-top: 8px;
+}
+.search .hits {
+  margin-bottom: 0;
 }
 .search input {
   width: 100%;
@@ -170,10 +168,6 @@ input {
 .hits span {
   color: #777;
   font-size: 11px;
-}
-.basemap label {
-  color: #555;
-  white-space: nowrap;
 }
 
 .tooltip {

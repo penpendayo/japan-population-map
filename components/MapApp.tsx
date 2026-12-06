@@ -21,35 +21,53 @@ type Place = { code: string; name: string; bbox: Bbox };
 type Places = { prefs: Place[]; cities: Place[] };
 /** [地区名, 市区町村コード, 西, 南, 東, 北] */
 type SearchRow = [string, string, number, number, number, number];
-type Hit = { label: string; sub: string; bbox: Bbox };
+type Hit = {
+  label: string;
+  sub: string;
+  bbox: Bbox;
+  pref: string;
+  city: string;
+};
 
 const UNITS_MIN_ZOOM = 9;
-const BASEMAPS = {
-  osm: {
-    label: "OpenStreetMap",
-    tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
-    maxzoom: 19,
-    attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
-  },
-  gsi: {
-    label: "地理院 淡色地図",
-    tiles: ["https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png"],
-    maxzoom: 18,
-    attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">地理院タイル</a>',
-  },
-} as const;
-type BasemapId = keyof typeof BASEMAPS;
+const BASEMAP = {
+  tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"],
+  maxzoom: 19,
+  attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> contributors',
+};
+
+/** 都道府県セレクターの地方区分（都道府県コードの範囲） */
+const REGIONS: { name: string; from: number; to: number }[] = [
+  { name: "北海道", from: 1, to: 1 },
+  { name: "東北", from: 2, to: 7 },
+  { name: "関東", from: 8, to: 14 },
+  { name: "中部", from: 15, to: 23 },
+  { name: "近畿", from: 24, to: 30 },
+  { name: "中国", from: 31, to: 35 },
+  { name: "四国", from: 36, to: 39 },
+  { name: "九州・沖縄", from: 40, to: 47 },
+];
 
 const DATA_ATTRIBUTION =
   '出典：<a href="https://www.e-stat.go.jp/" target="_blank">e-Stat</a> 国勢調査 小地域集計・境界データ（総務省統計局）を加工して作成';
 
-function buildStyle(basemap: BasemapId, tilesUrl: string): StyleSpecification {
-  const bm = BASEMAPS[basemap];
+function buildStyle(tilesUrl: string): StyleSpecification {
+  const bm = BASEMAP;
   return {
     version: 8,
     sources: {
-      base: { type: "raster", tiles: [...bm.tiles], tileSize: 256, maxzoom: bm.maxzoom, attribution: bm.attribution },
-      pop: { type: "vector", url: `pmtiles://${tilesUrl}`, attribution: DATA_ATTRIBUTION },
+      base: {
+        type: "raster",
+        tiles: [...bm.tiles],
+        tileSize: 256,
+        maxzoom: bm.maxzoom,
+        attribution: bm.attribution,
+      },
+      pop: {
+        type: "vector",
+        url: `pmtiles://${tilesUrl}`,
+        attribution: DATA_ATTRIBUTION,
+      },
     },
     layers: [
       { id: "base", type: "raster", source: "base" },
@@ -121,13 +139,16 @@ type HoverInfo = {
 export default function MapApp() {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
-  const hoveredRef = useRef<{ source: string; sourceLayer: string; id: string | number } | null>(null);
+  const hoveredRef = useRef<{
+    source: string;
+    sourceLayer: string;
+    id: string | number;
+  } | null>(null);
 
   const [mode, setMode] = useState<Mode>("rate");
   const [yearA, setYearA] = useState<Year>(2020);
   const [yearB, setYearB] = useState<Year>(2025);
   const [popYear, setPopYear] = useState<Year>(2025);
-  const [basemap, setBasemap] = useState<BasemapId>("osm");
   const [zoom, setZoom] = useState(5);
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [places, setPlaces] = useState<Places | null>(null);
@@ -135,7 +156,6 @@ export default function MapApp() {
   const [city, setCity] = useState("");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
-  const [panelOpen, setPanelOpen] = useState(true);
   const searchIndex = useRef<Map<string, SearchRow[]>>(new Map());
 
   const prefByCode = useMemo(() => new Map((places?.prefs ?? []).map((p) => [p.code, p])), [places]);
@@ -150,7 +170,7 @@ export default function MapApp() {
     const tilesUrl = `${window.location.origin}/tiles/japan.pmtiles`;
     const map = new maplibregl.Map({
       container: containerRef.current!,
-      style: buildStyle("osm", tilesUrl),
+      style: buildStyle(tilesUrl),
       center: [137.5, 37.2],
       zoom: 4.6,
       minZoom: 4,
@@ -159,6 +179,14 @@ export default function MapApp() {
       attributionControl: { compact: false },
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+    map.addControl(
+      new maplibregl.GeolocateControl({
+        positionOptions: { enableHighAccuracy: true },
+        fitBoundsOptions: { maxZoom: 14 },
+        trackUserLocation: false,
+      }),
+      "top-right",
+    );
     map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
     map.on("zoom", () => setZoom(map.getZoom()));
     setZoom(map.getZoom());
@@ -177,8 +205,16 @@ export default function MapApp() {
         map.getCanvas().style.cursor = "";
         return;
       }
-      const key = { source: "pop", sourceLayer: f.sourceLayer as string, id: f.id };
-      if (!hoveredRef.current || hoveredRef.current.id !== key.id || hoveredRef.current.sourceLayer !== key.sourceLayer) {
+      const key = {
+        source: "pop",
+        sourceLayer: f.sourceLayer as string,
+        id: f.id,
+      };
+      if (
+        !hoveredRef.current ||
+        hoveredRef.current.id !== key.id ||
+        hoveredRef.current.sourceLayer !== key.sourceLayer
+      ) {
         clearHover();
         map.setFeatureState(key, { hover: true });
         hoveredRef.current = key;
@@ -238,18 +274,6 @@ export default function MapApp() {
     };
   }, [applyPaint]);
 
-  // ---- 背景地図の切り替え
-  const firstBasemap = useRef(true);
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-    if (firstBasemap.current) {
-      firstBasemap.current = false;
-      return;
-    }
-    map.setStyle(buildStyle(basemap, `${window.location.origin}/tiles/japan.pmtiles`));
-  }, [basemap]);
-
   const flyTo = useCallback((bbox: Bbox, maxZoom = 14) => {
     mapRef.current?.fitBounds(
       [
@@ -261,19 +285,16 @@ export default function MapApp() {
   }, []);
 
   // ---- 地名検索
-  const loadIndex = useCallback(
-    async (codes: string[]) => {
-      await Promise.all(
-        codes
-          .filter((c) => !searchIndex.current.has(c))
-          .map(async (c) => {
-            const r = await fetch(`/data/search/${c}.json`);
-            if (r.ok) searchIndex.current.set(c, (await r.json()) as SearchRow[]);
-          }),
-      );
-    },
-    [],
-  );
+  const loadIndex = useCallback(async (codes: string[]) => {
+    await Promise.all(
+      codes
+        .filter((c) => !searchIndex.current.has(c))
+        .map(async (c) => {
+          const r = await fetch(`/data/search/${c}.json`);
+          if (r.ok) searchIndex.current.set(c, (await r.json()) as SearchRow[]);
+        }),
+    );
+  }, []);
 
   useEffect(() => {
     const q = query.trim();
@@ -283,10 +304,24 @@ export default function MapApp() {
     }
     let cancelled = false;
     const results: Hit[] = [];
-    for (const p of places.prefs) if (p.name.includes(q)) results.push({ label: p.name, sub: "都道府県", bbox: p.bbox });
+    for (const p of places.prefs)
+      if (p.name.includes(q))
+        results.push({
+          label: p.name,
+          sub: "都道府県",
+          bbox: p.bbox,
+          pref: p.code,
+          city: "",
+        });
     for (const c of places.cities)
       if (c.name.includes(q) && (!pref || c.code.startsWith(pref)))
-        results.push({ label: c.name, sub: prefByCode.get(c.code.slice(0, 2))?.name ?? "", bbox: c.bbox });
+        results.push({
+          label: c.name,
+          sub: prefByCode.get(c.code.slice(0, 2))?.name ?? "",
+          bbox: c.bbox,
+          pref: c.code.slice(0, 2),
+          city: c.code,
+        });
     setHits(results.slice(0, 30));
     if (q.length < 2 && !pref) return;
     const codes = pref ? [pref] : places.prefs.map((p) => p.code);
@@ -303,6 +338,8 @@ export default function MapApp() {
             label: row[0],
             sub: `${prefByCode.get(code)?.name ?? ""} ${c?.name ?? ""}`,
             bbox: [row[2], row[3], row[4], row[5]],
+            pref: code,
+            city: row[1],
           });
           if (more.length >= 50) break;
         }
@@ -331,144 +368,134 @@ export default function MapApp() {
     <div className="app">
       <div ref={containerRef} className="map" />
 
-      <div className={`panel ${panelOpen ? "" : "closed"}`}>
-        <div className="panel-head">
-          <h1>町丁・字別 人口増減マップ</h1>
-          <button className="toggle" onClick={() => setPanelOpen((v) => !v)} aria-label="パネルの開閉">
-            {panelOpen ? "−" : "+"}
+      <div className="panel">
+        <h1>町丁・字別 人口増減マップ</h1>
+        <p className="lead">国勢調査 小地域集計（2010・2015・2020・2025年）</p>
+        <div className="tabs" role="tablist">
+          <button className={mode === "rate" ? "on" : ""} onClick={() => setMode("rate")}>
+            増減率
+          </button>
+          <button className={mode === "pop" ? "on" : ""} onClick={() => setMode("pop")}>
+            人口
           </button>
         </div>
-        {panelOpen && (
-          <>
-            <p className="lead">国勢調査 小地域集計（2010・2015・2020・2025年）</p>
-            <div className="tabs" role="tablist">
-              <button className={mode === "rate" ? "on" : ""} onClick={() => setMode("rate")}>
-                増減率
-              </button>
-              <button className={mode === "pop" ? "on" : ""} onClick={() => setMode("pop")}>
-                人口
-              </button>
-            </div>
-            {mode === "rate" ? (
-              <div className="row">
-                <select value={yearA} onChange={(e) => setYearA(Number(e.target.value) as Year)}>
-                  {YEARS.filter((y) => y < yearB).map((y) => (
-                    <option key={y} value={y}>
-                      {y}年
-                    </option>
-                  ))}
-                </select>
-                <span>→</span>
-                <select value={yearB} onChange={(e) => setYearB(Number(e.target.value) as Year)}>
-                  {YEARS.filter((y) => y > yearA).map((y) => (
-                    <option key={y} value={y}>
-                      {y}年
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="row">
-                <select value={popYear} onChange={(e) => setPopYear(Number(e.target.value) as Year)}>
-                  {YEARS.map((y) => (
-                    <option key={y} value={y}>
-                      {y}年
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <div className="legend">
-              <div className="legend-title">
-                {mode === "rate" ? `増減率（${yearA}→${yearB}年）` : `人口（${popYear}年）`}
-                <span className="legend-unit">{legendLayer === "units" ? "町丁・字" : "市区町村"}</span>
-              </div>
-              {legend.map((l) => (
-                <div key={l.label} className="legend-item">
-                  <span className="swatch" style={{ background: l.color }} />
-                  {l.label}
-                </div>
+        {mode === "rate" ? (
+          <div className="row">
+            <select value={yearA} onChange={(e) => setYearA(Number(e.target.value) as Year)}>
+              {YEARS.filter((y) => y < yearB).map((y) => (
+                <option key={y} value={y}>
+                  {y}年
+                </option>
               ))}
-              <div className="legend-item">
-                <span className="swatch nodata" />
-                データなし
-              </div>
-              {legendLayer === "cities" && <p className="hint">拡大すると町丁・字ごとに表示します</p>}
-            </div>
-
-            <div className="search">
-              <div className="row">
-                <select
-                  value={pref}
-                  onChange={(e) => {
-                    setPref(e.target.value);
-                    setCity("");
-                    const p = prefByCode.get(e.target.value);
-                    if (p) flyTo(p.bbox);
-                  }}
-                >
-                  <option value="">都道府県</option>
-                  {places?.prefs.map((p) => (
-                    <option key={p.code} value={p.code}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={city}
-                  disabled={!pref}
-                  onChange={(e) => {
-                    setCity(e.target.value);
-                    const c = cityByCode.get(e.target.value);
-                    if (c) flyTo(c.bbox);
-                  }}
-                >
-                  <option value="">市区町村</option>
-                  {citiesInPref.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <input
-                type="search"
-                placeholder="地名で検索（例：下津野）"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {hits.length > 0 && (
-                <ul className="hits">
-                  {hits.map((h, i) => (
-                    <li key={`${h.label}-${i}`}>
-                      <button
-                        onClick={() => {
-                          flyTo(h.bbox, 15);
-                          setHits([]);
-                        }}
-                      >
-                        <strong>{h.label}</strong>
-                        <span>{h.sub}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="row basemap">
-              <label>背景地図</label>
-              <select value={basemap} onChange={(e) => setBasemap(e.target.value as BasemapId)}>
-                {(Object.keys(BASEMAPS) as BasemapId[]).map((k) => (
-                  <option key={k} value={k}>
-                    {BASEMAPS[k].label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </>
+            </select>
+            <span>→</span>
+            <select value={yearB} onChange={(e) => setYearB(Number(e.target.value) as Year)}>
+              {YEARS.filter((y) => y > yearA).map((y) => (
+                <option key={y} value={y}>
+                  {y}年
+                </option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div className="row">
+            <select value={popYear} onChange={(e) => setPopYear(Number(e.target.value) as Year)}>
+              {YEARS.map((y) => (
+                <option key={y} value={y}>
+                  {y}年
+                </option>
+              ))}
+            </select>
+          </div>
         )}
+
+        <div className="search">
+          <div className="row">
+            <select
+              value={pref}
+              onChange={(e) => {
+                setPref(e.target.value);
+                setCity("");
+                const p = prefByCode.get(e.target.value);
+                if (p) flyTo(p.bbox);
+              }}
+            >
+              <option value="">都道府県</option>
+              {REGIONS.map((r) => (
+                <optgroup key={r.name} label={r.name}>
+                  {(places?.prefs ?? [])
+                    .filter((p) => Number(p.code) >= r.from && Number(p.code) <= r.to)
+                    .map((p) => (
+                      <option key={p.code} value={p.code}>
+                        {p.name}
+                      </option>
+                    ))}
+                </optgroup>
+              ))}
+            </select>
+            <select
+              value={city}
+              disabled={!pref}
+              onChange={(e) => {
+                setCity(e.target.value);
+                const c = cityByCode.get(e.target.value);
+                if (c) flyTo(c.bbox);
+              }}
+            >
+              <option value="">市区町村</option>
+              {citiesInPref.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <input
+            type="search"
+            placeholder="地名で検索（例：下津野）"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          {hits.length > 0 && (
+            <ul className="hits">
+              {hits.map((h, i) => (
+                <li key={`${h.label}-${i}`}>
+                  <button
+                    onClick={() => {
+                      // 選んだ場所に合わせて都道府県・市区町村のセレクターも切り替える
+                      setPref(h.pref);
+                      setCity(h.city);
+                      setQuery("");
+                      setHits([]);
+                      flyTo(h.bbox, 15);
+                    }}
+                  >
+                    <strong>{h.label}</strong>
+                    <span>{h.sub}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      <div className="legend">
+        <div className="legend-title">
+          {mode === "rate" ? `増減率（${yearA}→${yearB}年）` : `人口（${popYear}年）`}
+          <span className="legend-unit">{legendLayer === "units" ? "町丁・字" : "市区町村"}</span>
+        </div>
+        {legend.map((l) => (
+          <div key={l.label} className="legend-item">
+            <span className="swatch" style={{ background: l.color }} />
+            {l.label}
+          </div>
+        ))}
+        <div className="legend-item">
+          <span className="swatch nodata" />
+          データなし
+        </div>
+        {legendLayer === "cities" && <p className="hint">拡大すると町丁・字ごとに表示します</p>}
       </div>
 
       {hover && (
@@ -525,7 +552,8 @@ function Tooltip({
         </tbody>
       </table>
       <div className="tt-rate">
-        増減率 {yearA}→{yearB}年：<strong>{formatRate(pop(yearA), pop(yearB))}</strong>
+        増減率 {yearA}→{yearB}年：
+        <strong>{formatRate(pop(yearA), pop(yearB))}</strong>
       </div>
       <div className="tt-rate sub">2010→2025年：{formatRate(pop(2010), pop(2025))}</div>
     </div>

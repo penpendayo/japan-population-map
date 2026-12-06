@@ -4,6 +4,7 @@ import * as maplibregl from "maplibre-gl";
 import type { FilterSpecification, MapGeoJSONFeature, StyleSpecification } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Detail, { type DetailInfo } from "@/components/Detail";
 import Ranking, { type UnitRow } from "@/components/Ranking";
 import SearchBox, { type AreaOption } from "@/components/SearchBox";
 import { geocodeAddress, isShortMapsUrl, parseLocation } from "@/lib/locate";
@@ -83,8 +84,22 @@ function buildStyle(tilesUrl: string): StyleSpecification {
         "source-layer": "cities",
         maxzoom: UNITS_MIN_ZOOM,
         paint: {
-          "line-color": ["case", ["boolean", ["feature-state", "hover"], false], "#111", "rgba(80,80,80,0.5)"],
-          "line-width": ["case", ["boolean", ["feature-state", "hover"], false], 2, 0.4],
+          "line-color": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false],
+            "#000",
+            ["boolean", ["feature-state", "hover"], false],
+            "#111",
+            "rgba(80,80,80,0.5)",
+          ],
+          "line-width": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false],
+            3,
+            ["boolean", ["feature-state", "hover"], false],
+            2,
+            0.4,
+          ],
         },
       },
       // 薄く塗る地区に背景地図の色が透けないよう、白い下地を敷く
@@ -146,6 +161,7 @@ type HoverInfo = {
   x: number;
   y: number;
   layer: "units" | "cities";
+  id: number;
   props: Record<string, string | number>;
 };
 
@@ -169,11 +185,28 @@ export default function MapApp() {
   // 増減率で人口の少ない地区を薄くする
   const [fadeSmall, setFadeSmall] = useState(true);
   const [hover, setHover] = useState<HoverInfo | null>(null);
+  const [detail, setDetail] = useState<DetailInfo | null>(null);
+  // マウスのある端末だけ、乗せた時の小さな表示を出す（スマホは押して詳しい欄）
+  const [canHover, setCanHover] = useState(true);
+  useEffect(() => setCanHover(window.matchMedia("(hover: hover)").matches), []);
   const [places, setPlaces] = useState<Places | null>(null);
   // 絞り込む都道府県（2桁）・市区町村（5桁）のコード。複数選べる
   const [areas, setAreas] = useState<string[]>([]);
   const [locMsg, setLocMsg] = useState("");
   const markerRef = useRef<maplibregl.Marker | null>(null);
+
+  // 選んだ地区（市区町村）は枠を太くし、詳しい欄を出す
+  const selectedRef = useRef<{ sourceLayer: string; id: number } | null>(null);
+  const select = useCallback((d: DetailInfo | null) => {
+    const map = mapRef.current;
+    if (map && selectedRef.current) map.setFeatureState({ source: "pop", ...selectedRef.current }, { selected: false });
+    selectedRef.current = d ? { sourceLayer: d.layer, id: d.id } : null;
+    if (map && d) map.setFeatureState({ source: "pop", sourceLayer: d.layer, id: d.id }, { selected: true });
+    setDetail(d);
+  }, []);
+  // 地図のイベントから最新の select を呼ぶため
+  const selectRef = useRef(select);
+  selectRef.current = select;
 
   const prefByCode = useMemo(() => new Map((places?.prefs ?? []).map((p) => [p.code, p])), [places]);
   const cityByCode = useMemo(() => new Map((places?.cities ?? []).map((c) => [c.code, c])), [places]);
@@ -241,11 +274,28 @@ export default function MapApp() {
         x: e.point.x,
         y: e.point.y,
         layer: f.sourceLayer === "units" ? "units" : "cities",
+        id: Number(f.id),
         props: f.properties as Record<string, string | number>,
       });
     };
     map.on("mousemove", onMove);
-    map.on("click", onMove);
+    // 押した地区（市区町村）の詳しい欄を出す。何も無い所を押したら閉じる
+    map.on("click", (e) => {
+      const layers = ["units-fill", "cities-fill"].filter((l) => map.getLayer(l));
+      const f = map.queryRenderedFeatures(e.point, { layers })[0];
+      if (!f || f.id == null) {
+        selectRef.current(null);
+        return;
+      }
+      const pr = f.properties as Record<string, string | number>;
+      selectRef.current({
+        layer: f.sourceLayer === "units" ? "units" : "cities",
+        id: Number(f.id),
+        code: String(pr.c),
+        name: String(pr.n ?? ""),
+        pops: YEARS.map((y) => (pr[popKey(y)] as number | undefined) ?? undefined),
+      });
+    });
     map.on("mouseout", () => {
       clearHover();
       setHover(null);
@@ -401,19 +451,19 @@ export default function MapApp() {
     markerRef.current?.remove();
     fitAreas(next);
   };
-  // ランキングで選んだ地区へ移動して、枠を強調する
-  const selectedRef = useRef<number | null>(null);
+  // ランキングで選んだ地区へ移動して、詳しい欄を出す
   const pickUnit = useCallback(
-    (_city: string, row: UnitRow) => {
-      const map = mapRef.current;
-      if (!map) return;
-      if (selectedRef.current != null)
-        map.setFeatureState({ source: "pop", sourceLayer: "units", id: selectedRef.current }, { selected: false });
-      selectedRef.current = row[0];
-      map.setFeatureState({ source: "pop", sourceLayer: "units", id: row[0] }, { selected: true });
+    (city: string, row: UnitRow) => {
+      select({
+        layer: "units",
+        id: row[0],
+        code: city,
+        name: row[1],
+        pops: [row[2], row[3], row[4], row[5]].map((v) => v ?? undefined),
+      });
       flyTo(row[6], 13);
     },
-    [flyTo],
+    [flyTo, select],
   );
   const removeArea = (code: string) => {
     const next = areas.filter((a) => a !== code);
@@ -557,7 +607,23 @@ export default function MapApp() {
         {legendLayer === "cities" && <p className="hint">拡大すると町丁・字ごとに表示します</p>}
       </div>
 
-      {hover && (
+      {detail && (
+        <Detail
+          info={detail.layer === "cities" ? { ...detail, name: cityByCode.get(detail.code)?.name ?? detail.name } : detail}
+          place={
+            detail.layer === "units"
+              ? `${prefByCode.get(detail.code.slice(0, 2))?.name ?? ""} ${cityByCode.get(detail.code)?.name ?? ""}`
+              : (prefByCode.get(detail.code.slice(0, 2))?.name ?? "")
+          }
+          mode={mode}
+          yearA={yearA}
+          yearB={yearB}
+          popYear={popYear}
+          onClose={() => select(null)}
+        />
+      )}
+
+      {hover && canHover && !(detail && detail.id === hover.id && detail.layer === hover.layer) && (
         <Tooltip
           info={hover}
           prefName={prefByCode.get(String(hover.props.c).slice(0, 2))?.name ?? ""}

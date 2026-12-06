@@ -8,7 +8,6 @@
 出力（data/work/、git 管理外）:
     units/<pref>.geojsonl   地区（町丁・字）の多角形と各年人口。1行1地物
     cities/<pref>.geojsonl  市区町村の多角形と各年人口（広域表示用）
-    search/<pref>.json      地区名検索用の索引
     stats/<pref>.json       年ごとの対応づけ結果（対応できなかった件数など）
 
 考え方:
@@ -378,11 +377,9 @@ def build_pref(pref: str, code_changes) -> dict:
 
     WORK.joinpath("units").mkdir(parents=True, exist_ok=True)
     WORK.joinpath("cities").mkdir(parents=True, exist_ok=True)
-    WORK.joinpath("search").mkdir(parents=True, exist_ok=True)
     WORK.joinpath("stats").mkdir(parents=True, exist_ok=True)
 
     city_geoms: dict[str, list] = defaultdict(list)
-    search = []
     no_data = {str(y): 0 for y in YEARS}
     with (WORK / "units" / f"{pref}.geojsonl").open("w", encoding="utf-8") as fo:
         for c, members in sorted(comp_members.items()):
@@ -409,8 +406,6 @@ def build_pref(pref: str, code_changes) -> dict:
                                  "geometry": mapping(geom)}, ensure_ascii=False,
                                 separators=(",", ":")) + "\n")
             city_geoms[city].append(geom)
-            minx, miny, maxx, maxy = geom.bounds
-            search.append([label, city, round(minx, 4), round(miny, 4), round(maxx, 4), round(maxy, 4)])
 
     cities_out = []
     with (WORK / "cities" / f"{pref}.geojsonl").open("w", encoding="utf-8") as fo:
@@ -427,8 +422,6 @@ def build_pref(pref: str, code_changes) -> dict:
             cities_out.append({"code": city, "name": info["city_name"], "pref": pref,
                                "bbox": [round(minx, 4), round(miny, 4), round(maxx, 4), round(maxy, 4)]})
 
-    (WORK / "search" / f"{pref}.json").write_text(json.dumps(search, ensure_ascii=False, separators=(",", ":")),
-                                                  encoding="utf-8")
     pref_name = next(iter(city_info.values()))["pref_name"]
     summary = {"pref": pref, "pref_name": pref_name, "base_units": len(units),
                "display_units": len(comp_members), "no_data_units": no_data, "years": stats,

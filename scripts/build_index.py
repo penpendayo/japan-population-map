@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""data/work/stats と search から、サイトで使う索引 JSON と対応づけ結果の表を作る。
+"""data/work/stats から、サイトで使う索引 JSON と対応づけ結果の表を作る。
 
 出力:
     public/data/places.json        都道府県・市区町村の名前と範囲（移動・ツールチップ用）
-    public/data/search/<pref>.json 地区名検索の索引（都道府県ごと、必要になったら読み込む）
     data/match_report.md           年ごとの対応づけ結果（README に転記する）
 """
 import json
-import shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -17,7 +15,7 @@ YEARS = ["2010", "2015", "2020", "2025"]
 
 
 def main() -> None:
-    PUB.joinpath("search").mkdir(parents=True, exist_ok=True)
+    PUB.mkdir(parents=True, exist_ok=True)
     prefs, cities = [], []
     stats = []
     for p in sorted(WORK.joinpath("stats").glob("*.json")):
@@ -27,7 +25,6 @@ def main() -> None:
               max(c["bbox"][2] for c in s["cities"]), max(c["bbox"][3] for c in s["cities"])]
         prefs.append({"code": s["pref"], "name": s["pref_name"], "bbox": bb})
         cities += [{"code": c["code"], "name": c["name"], "bbox": c["bbox"]} for c in s["cities"]]
-        shutil.copy(WORK / "search" / f"{s['pref']}.json", PUB / "search" / f"{s['pref']}.json")
     (PUB / "places.json").write_text(json.dumps({"prefs": prefs, "cities": cities}, ensure_ascii=False,
                                                 separators=(",", ":")), encoding="utf-8")
 

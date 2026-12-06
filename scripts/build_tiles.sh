@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# data/work/ の地物から PMTiles と検索用 JSON を作り、public/ に置く。
+# data/work/ の地物から PMTiles と都道府県・市区町村の索引を作り、public/ に置く。
 # 必要なもの: tippecanoe（v2.17 以降。PMTiles を直接書き出せる）, python3
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 WORK=data/work
-mkdir -p public/tiles public/data/search "$WORK/tmp"
+mkdir -p public/tiles public/data "$WORK/tmp"
 
 cat "$WORK"/units/*.geojsonl > "$WORK/tmp/units.geojsonl"
 cat "$WORK"/cities/*.geojsonl > "$WORK/tmp/cities.geojsonl"

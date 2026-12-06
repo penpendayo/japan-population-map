@@ -64,16 +64,6 @@ body {
   background: #2166ac;
   color: #fff;
 }
-.row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.row select {
-  flex: 1;
-  min-width: 0;
-}
 select,
 input {
   font-size: 13px;
@@ -297,4 +287,43 @@ label.legend-item {
   margin: 0;
   color: #666;
   font-size: 11px;
+}
+
+.years {
+  margin-bottom: 8px;
+}
+.years-label {
+  display: block;
+  color: #555;
+  font-size: 11px;
+  margin-bottom: 2px;
+}
+.years-buttons {
+  display: flex;
+}
+.years-buttons button {
+  flex: 1;
+  padding: 4px 0;
+  border: 1px solid #bbb;
+  border-left-width: 0;
+  background: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.years-buttons button:first-child {
+  border-left-width: 1px;
+  border-radius: 4px 0 0 4px;
+}
+.years-buttons button:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.years-buttons button.on {
+  background: #2166ac;
+  border-color: #2166ac;
+  color: #fff;
+}
+.years-buttons button:disabled {
+  color: #ccc;
+  cursor: default;
 }

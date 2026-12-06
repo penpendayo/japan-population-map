@@ -379,33 +379,28 @@ export default function MapApp() {
           </button>
         </div>
         {mode === "rate" ? (
-          <div className="row">
-            <select value={yearA} onChange={(e) => setYearA(Number(e.target.value) as Year)}>
-              {YEARS.filter((y) => y < yearB).map((y) => (
-                <option key={y} value={y}>
-                  {y}年
-                </option>
-              ))}
-            </select>
-            <span>→</span>
-            <select value={yearB} onChange={(e) => setYearB(Number(e.target.value) as Year)}>
-              {YEARS.filter((y) => y > yearA).map((y) => (
-                <option key={y} value={y}>
-                  {y}年
-                </option>
-              ))}
-            </select>
-          </div>
+          <>
+            <YearButtons
+              label="比べる年"
+              value={yearA}
+              onChange={(y) => {
+                setYearA(y);
+                if (y >= yearB) setYearB(YEARS.find((v) => v > y) ?? YEARS[YEARS.length - 1]);
+              }}
+              disabled={(y) => y === YEARS[YEARS.length - 1]}
+            />
+            <YearButtons
+              label="→ この年まで"
+              value={yearB}
+              onChange={(y) => {
+                setYearB(y);
+                if (y <= yearA) setYearA([...YEARS].reverse().find((v) => v < y) ?? YEARS[0]);
+              }}
+              disabled={(y) => y === YEARS[0]}
+            />
+          </>
         ) : (
-          <div className="row">
-            <select value={popYear} onChange={(e) => setPopYear(Number(e.target.value) as Year)}>
-              {YEARS.map((y) => (
-                <option key={y} value={y}>
-                  {y}年
-                </option>
-              ))}
-            </select>
-          </div>
+          <YearButtons label="年" value={popYear} onChange={setPopYear} />
         )}
 
         <div className="search">
@@ -511,6 +506,32 @@ export default function MapApp() {
           popYear={popYear}
         />
       )}
+    </div>
+  );
+}
+
+/** 年を押すだけで選ぶボタンの列 */
+function YearButtons({
+  label,
+  value,
+  onChange,
+  disabled,
+}: {
+  label: string;
+  value: Year;
+  onChange: (y: Year) => void;
+  disabled?: (y: Year) => boolean;
+}) {
+  return (
+    <div className="years">
+      <span className="years-label">{label}</span>
+      <div className="years-buttons">
+        {YEARS.map((y) => (
+          <button key={y} className={y === value ? "on" : ""} disabled={disabled?.(y)} onClick={() => onChange(y)}>
+            {y}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

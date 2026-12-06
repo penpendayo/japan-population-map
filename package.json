@@ -1,0 +1,28 @@
+{
+  "name": "japan-population-map",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "copy-worker": "node -e \"require('fs').copyFileSync(require.resolve('maplibre-gl/dist/maplibre-gl-worker.mjs'),'public/maplibre-gl-worker.mjs')\"",
+    "predev": "pnpm copy-worker",
+    "dev": "next dev",
+    "prebuild": "pnpm copy-worker",
+    "build": "next build",
+    "start": "npx http-server out -p 3000",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "maplibre-gl": "^6.21.0",
+    "next": "16.5.0",
+    "pmtiles": "^4.5.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19",
+    "typescript": "^5.9"
+  },
+  "packageManager": "pnpm@10.12.1"
+}

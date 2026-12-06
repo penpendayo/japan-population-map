@@ -1,0 +1,74 @@
+import type { ExpressionSpecification } from "maplibre-gl";
+
+export const YEARS = [2010, 2015, 2020, 2025] as const;
+export type Year = (typeof YEARS)[number];
+
+export type Mode = "rate" | "pop";
+
+/** 地区・市区町村の地物に入っている人口の属性名（p10, p15, p20, p25） */
+export const popKey = (y: Year) => `p${y % 100}`;
+
+export const NO_DATA_COLOR = "#ffffff";
+
+/** 増減率: 赤（減少）〜灰（±5%未満）〜青（増加） */
+export const RATE_BINS: { min: number | null; color: string; label: string }[] = [
+  { min: null, color: "#b2182b", label: "−30%以下" },
+  { min: -0.3, color: "#d6604d", label: "−30〜−20%" },
+  { min: -0.2, color: "#f4a582", label: "−20〜−10%" },
+  { min: -0.1, color: "#fddbc7", label: "−10〜−5%" },
+  { min: -0.05, color: "#d9d9d9", label: "±5%未満" },
+  { min: 0.05, color: "#d1e5f0", label: "+5〜+10%" },
+  { min: 0.1, color: "#92c5de", label: "+10〜+20%" },
+  { min: 0.2, color: "#4393c3", label: "+20〜+30%" },
+  { min: 0.3, color: "#2166ac", label: "+30%以上" },
+];
+
+const BLUES = ["#f7fbff", "#deebf7", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08519c", "#08306b"];
+
+/** 人口: 青の単色。地区と市区町村で桁が違うので区切りを分ける */
+export const POP_BREAKS = {
+  units: [50, 100, 250, 500, 1000, 2000, 3500, 5000],
+  cities: [5000, 10000, 20000, 50000, 100000, 200000, 400000, 700000],
+};
+
+export function popBins(layer: "units" | "cities") {
+  const b = POP_BREAKS[layer];
+  const fmt = (n: number) => n.toLocaleString("ja-JP");
+  return BLUES.map((color, i) => ({
+    color,
+    label: i === 0 ? `${fmt(b[0])}人未満` : i === b.length ? `${fmt(b[i - 1])}人以上` : `${fmt(b[i - 1])}〜${fmt(b[i])}人`,
+  }));
+}
+
+export function rateExpression(a: Year, b: Year): ExpressionSpecification {
+  return ["/", ["-", ["get", popKey(b)], ["get", popKey(a)]], ["get", popKey(a)]];
+}
+
+export function fillColor(mode: Mode, a: Year, b: Year, layer: "units" | "cities"): ExpressionSpecification {
+  if (mode === "pop") {
+    const steps: (number | string)[] = [BLUES[0]];
+    POP_BREAKS[layer].forEach((v, i) => steps.push(v, BLUES[i + 1]));
+    return [
+      "case",
+      ["has", popKey(b)],
+      ["step", ["get", popKey(b)], ...steps] as unknown as ExpressionSpecification,
+      NO_DATA_COLOR,
+    ];
+  }
+  const steps: (number | string)[] = [RATE_BINS[0].color];
+  RATE_BINS.slice(1).forEach((bin) => steps.push(bin.min as number, bin.color));
+  return [
+    "case",
+    ["all", ["has", popKey(a)], ["has", popKey(b)], [">", ["get", popKey(a)], 0]],
+    ["step", rateExpression(a, b), ...steps] as unknown as ExpressionSpecification,
+    NO_DATA_COLOR,
+  ];
+}
+
+export function formatRate(from?: number, to?: number): string {
+  if (from == null || to == null) return "—";
+  if (from === 0) return to === 0 ? "±0%" : "—";
+  const r = (to - from) / from;
+  const s = (r * 100).toFixed(1);
+  return `${r > 0 ? "+" : r < 0 ? "−" : "±"}${s.replace("-", "")}%`;
+}

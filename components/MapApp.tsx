@@ -6,7 +6,7 @@ import { Protocol } from "pmtiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Detail, { type DetailInfo } from "@/components/Detail";
 import Ranking, { type UnitRow } from "@/components/Ranking";
-import SearchBox, { type AreaOption } from "@/components/SearchBox";
+import Combo, { type ComboOption } from "@/components/Combo";
 import { geocodeAddress, isShortMapsUrl, parseLocation } from "@/lib/locate";
 import {
   NO_DATA_COLOR,
@@ -208,6 +208,7 @@ export default function MapApp() {
   const [places, setPlaces] = useState<Places | null>(null);
   // 絞り込む都道府県（2桁）・市区町村（5桁）のコード。複数選べる
   const [areas, setAreas] = useState<string[]>([]);
+  const [locText, setLocText] = useState("");
   const [locMsg, setLocMsg] = useState("");
   const markerRef = useRef<maplibregl.Marker | null>(null);
 
@@ -343,7 +344,8 @@ export default function MapApp() {
     map.setPaintProperty("cities-fill", "fill-color", fillColor(mode, a, b, "cities"));
     map.setPaintProperty("units-fill", "fill-opacity", unitsOpacity(mode, a, b, fadeSmall));
     // 市区町村・都道府県を選んだら、そこの地区だけ塗る（ほかは背景地図だけになる）
-    const conds: FilterSpecification[] = areas.map((code) =>
+    const shown = areas.some((a) => a.length === 5) ? areas.filter((a) => a.length === 5) : areas;
+    const conds: FilterSpecification[] = shown.map((code) =>
       code.length === 2 ? ["==", ["slice", ["get", "c"], 0, 2], code] : ["==", ["get", "c"], code],
     );
     const area: FilterSpecification | null = conds.length ? (["any", ...conds] as FilterSpecification) : null;
@@ -395,9 +397,9 @@ export default function MapApp() {
   }, []);
 
   // ---- 場所へ移動（Google マップの URL・緯度経度・住所）
-  const goToLocation = useCallback(async (text: string) => {
+  const goToLocation = useCallback(async () => {
     const map = mapRef.current;
-    const q = text.trim();
+    const q = locText.trim();
     if (!map || !q) return;
     setLocMsg("");
     let loc = parseLocation(q);
@@ -427,24 +429,29 @@ export default function MapApp() {
     markerRef.current?.remove();
     markerRef.current = new maplibregl.Marker({ color: "#e4572e" }).setLngLat([loc.lng, loc.lat]).addTo(map);
     map.flyTo({ center: [loc.lng, loc.lat], zoom: Math.max(loc.zoom ?? 15, UNITS_MIN_ZOOM), duration: 1200 });
-  }, []);
+  }, [locText]);
 
-  // 検索欄の候補（都道府県は地方ごと、市区町村は都道府県名を添える）
-  const areaOptions = useMemo<AreaOption[]>(
-    () => [
-      ...(places?.prefs ?? []).map((p) => ({
-        code: p.code,
+  const prefs = useMemo(() => areas.filter((a) => a.length === 2), [areas]);
+  const cities = useMemo(() => areas.filter((a) => a.length === 5), [areas]);
+  // 都道府県の欄の候補（地方ごと）と、市区町村の欄の候補（都道府県を選んでいればその中だけ）
+  const prefOptions = useMemo<ComboOption[]>(
+    () =>
+      (places?.prefs ?? []).map((p) => ({
+        value: p.code,
         label: p.name,
-        group: REGIONS.find((r) => Number(p.code) >= r.from && Number(p.code) <= r.to)?.name ?? "",
+        group: REGIONS.find((r) => Number(p.code) >= r.from && Number(p.code) <= r.to)?.name,
       })),
-      ...(places?.cities ?? []).map((c) => ({
-        code: c.code,
-        label: c.name,
-        group: "市区町村",
-        sub: prefByCode.get(c.code.slice(0, 2))?.name ?? "",
-      })),
-    ],
-    [places, prefByCode],
+    [places],
+  );
+  const cityOptions = useMemo<ComboOption[]>(
+    () =>
+      (places?.cities ?? [])
+        .filter((c) => !prefs.length || prefs.includes(c.code.slice(0, 2)))
+        .map((c) => {
+          const prefName = prefByCode.get(c.code.slice(0, 2))?.name ?? "";
+          return { value: c.code, label: c.name, group: prefName, sub: prefs.length === 1 ? undefined : prefName };
+        }),
+    [places, prefs, prefByCode],
   );
   const areaName = useCallback(
     (code: string) =>
@@ -470,13 +477,16 @@ export default function MapApp() {
     },
     [prefByCode, cityByCode, flyTo],
   );
+  // 市区町村を選んでいればそこだけ、無ければ選んだ都道府県を表示する
+  const shownAreas = (list: string[]) => (list.some((a) => a.length === 5) ? list.filter((a) => a.length === 5) : list);
   const addArea = (code: string) => {
-    // 都道府県を足したらその中の市区町村は外す。市区町村を足したらその都道府県は外す
-    const next = [...areas.filter((a) => (code.length === 2 ? a.slice(0, 2) !== code : a !== code.slice(0, 2))), code];
+    // 市区町村を選んだら、その都道府県も都道府県の欄に入れる
+    const next = [...areas, code];
+    if (code.length === 5 && !next.includes(code.slice(0, 2))) next.push(code.slice(0, 2));
     setAreas(next);
     setLocMsg("");
     markerRef.current?.remove();
-    fitAreas(next);
+    fitAreas(shownAreas(next));
   };
   // ランキングで選んだ地区へ移動して、詳しい欄を出す
   const pickUnit = useCallback(
@@ -493,9 +503,10 @@ export default function MapApp() {
     [flyTo, select],
   );
   const removeArea = (code: string) => {
-    const next = areas.filter((a) => a !== code);
+    // 都道府県を外したら、その中の市区町村も外す
+    const next = areas.filter((a) => a !== code && !(code.length === 2 && a.slice(0, 2) === code));
     setAreas(next);
-    fitAreas(next);
+    fitAreas(shownAreas(next));
   };
 
   // ---- 見ている状態を URL に残す（地図の位置は #ズーム/緯度/経度、それ以外は ?以降）
@@ -610,7 +621,8 @@ export default function MapApp() {
           <span className="sheet-grip" />
           <span className="sheet-summary">
             {title}
-            {areas.length > 0 && `・${areas.length === 1 ? areaName(areas[0]) : `${areas.length}か所`}`}
+            {shownAreas(areas).length > 0 &&
+              `・${shownAreas(areas).length === 1 ? areaName(shownAreas(areas)[0]) : `${shownAreas(areas).length}か所`}`}
           </span>
           <span className="sheet-toggle">{sheetOpen ? "たたむ ▼" : "設定・凡例 ▲"}</span>
         </button>
@@ -659,30 +671,41 @@ export default function MapApp() {
         </div>
 
         <div className="search">
-          <SearchBox options={areaOptions} selected={areas} onAdd={addArea} onLocate={(t) => void goToLocation(t)} />
+          <Combo
+            values={prefs}
+            options={prefOptions}
+            placeholder="都道府県（例：和歌山）"
+            onAdd={addArea}
+            onRemove={removeArea}
+          />
+          <Combo
+            values={cities}
+            options={cityOptions}
+            placeholder="市区町村（例：有田川町）"
+            onAdd={addArea}
+            onRemove={removeArea}
+          />
+          <form
+            className="locate"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void goToLocation();
+            }}
+          >
+            <input
+              type="text"
+              value={locText}
+              placeholder="住所・緯度経度・GoogleマップのURL"
+              onChange={(e) => setLocText(e.target.value)}
+            />
+            <button type="submit">移動</button>
+          </form>
           {locMsg && <p className="locate-msg">{locMsg}</p>}
-          {areas.length > 0 && (
-            <div className="chips">
-              {areas.map((code) => (
-                <span key={code} className="chip">
-                  {areaName(code)}
-                  <button aria-label={`${areaName(code)}を外す`} onClick={() => removeArea(code)}>
-                    ×
-                  </button>
-                </span>
-              ))}
-              {areas.length > 1 && (
-                <button className="chips-clear" onClick={() => setAreas([])}>
-                  すべて外す
-                </button>
-              )}
-            </div>
-          )}
         </div>
         <div className="legend legend-in-sheet sheet-extra">{legendBody}</div>
         <div className="sheet-extra">
           <Ranking
-            cities={areas.filter((a) => a.length === 5)}
+            cities={cities}
             cityName={(c) => cityByCode.get(c)?.name ?? c}
             mode={mode}
             yearA={yearA}

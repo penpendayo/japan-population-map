@@ -384,7 +384,7 @@ label.legend-item {
   margin: 6px 0 0;
   padding: 0;
   /* パネルの他の部分（約 430px）を除いた高さ。候補の一覧が切れないよう、パネル自体はスクロールさせない */
-  max-height: max(140px, calc(100vh - 500px));
+  max-height: max(140px, calc(100vh - 580px));
   overflow-y: auto;
 }
 .ranking li button {
@@ -629,4 +629,25 @@ label.legend-item {
     max-width: 340px;
     margin: 2px auto 4px;
   }
+}
+
+.combo .chips {
+  margin-top: 4px;
+}
+.locate {
+  display: flex;
+  gap: 4px;
+}
+.locate input {
+  flex: 1;
+  min-width: 0;
+}
+.locate button {
+  border: 1px solid #2166ac;
+  background: #2166ac;
+  color: #fff;
+  border-radius: 4px;
+  padding: 0 10px;
+  font-size: 13px;
+  cursor: pointer;
 }

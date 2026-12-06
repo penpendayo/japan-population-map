@@ -15,8 +15,8 @@ tippecanoe -q -f -o "$WORK/tmp/cities.pmtiles" -l cities -Z4 -z9 \
   --detect-shared-borders --no-tiny-polygon-reduction --use-attribute-for-id=id \
   "$WORK/tmp/cities.geojsonl"
 
-# 町丁・字（z9〜z12。z12 より先は拡大表示）
-tippecanoe -q -f -o "$WORK/tmp/units.pmtiles" -l units -Z9 -z12 \
+# 町丁・字（z9〜z11。z11 より先は拡大表示。z12 まで作ると約90MBになり GitHub の上限 100MB に近いため）
+tippecanoe -q -f -o "$WORK/tmp/units.pmtiles" -l units -Z9 -z11 \
   --detect-shared-borders --no-tiny-polygon-reduction --use-attribute-for-id=id \
   --simplification=4 --no-tile-size-limit --no-feature-limit \
   "$WORK/tmp/units.geojsonl"

@@ -275,3 +275,26 @@ label.legend-item {
   color: #888;
   font-size: 11px;
 }
+
+.locate {
+  display: flex;
+  gap: 4px;
+}
+.locate input {
+  flex: 1;
+  min-width: 0;
+}
+.locate button {
+  border: 1px solid #2166ac;
+  background: #2166ac;
+  color: #fff;
+  border-radius: 4px;
+  padding: 0 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.locate-msg {
+  margin: 0;
+  color: #666;
+  font-size: 11px;
+}

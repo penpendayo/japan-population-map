@@ -5,6 +5,7 @@ import type { FilterSpecification, MapGeoJSONFeature, StyleSpecification } from 
 import { Protocol } from "pmtiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Combo, { type ComboOption } from "@/components/Combo";
+import { geocodeAddress, isShortMapsUrl, parseLocation } from "@/lib/locate";
 import {
   NO_DATA_COLOR,
   RATE_BINS,
@@ -150,6 +151,9 @@ export default function MapApp() {
   const [places, setPlaces] = useState<Places | null>(null);
   const [pref, setPref] = useState("");
   const [city, setCity] = useState("");
+  const [locText, setLocText] = useState("");
+  const [locMsg, setLocMsg] = useState("");
+  const markerRef = useRef<maplibregl.Marker | null>(null);
 
   const prefByCode = useMemo(() => new Map((places?.prefs ?? []).map((p) => [p.code, p])), [places]);
   const cityByCode = useMemo(() => new Map((places?.cities ?? []).map((c) => [c.code, c])), [places]);
@@ -290,6 +294,42 @@ export default function MapApp() {
     );
   }, []);
 
+  // ---- 場所へ移動（Google マップの URL・緯度経度・住所）
+  const goToLocation = useCallback(async () => {
+    const map = mapRef.current;
+    const q = locText.trim();
+    if (!map || !q) return;
+    setLocMsg("");
+    let loc = parseLocation(q);
+    if (!loc) {
+      if (isShortMapsUrl(q)) {
+        setLocMsg("短縮URLは読めません。Google マップで右クリックして出る緯度経度をコピーして貼ってください");
+        return;
+      }
+      if (/^https?:\/\//.test(q)) {
+        setLocMsg("このURLから場所を読み取れませんでした");
+        return;
+      }
+      setLocMsg("住所を検索中…");
+      try {
+        loc = await geocodeAddress(q);
+      } catch {
+        loc = null;
+      }
+      if (!loc) {
+        setLocMsg("見つかりませんでした");
+        return;
+      }
+    }
+    // 移動先が隠れないよう、都道府県・市区町村の絞り込みは外す
+    setPref("");
+    setCity("");
+    setLocMsg(loc.label);
+    markerRef.current?.remove();
+    markerRef.current = new maplibregl.Marker({ color: "#e4572e" }).setLngLat([loc.lng, loc.lat]).addTo(map);
+    map.flyTo({ center: [loc.lng, loc.lat], zoom: Math.max(loc.zoom ?? 15, UNITS_MIN_ZOOM), duration: 1200 });
+  }, [locText]);
+
   // 都道府県・市区町村の入力欄の候補
   const prefOptions = useMemo<ComboOption[]>(
     () =>
@@ -396,6 +436,22 @@ export default function MapApp() {
               }
             }}
           />
+          <form
+            className="locate"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void goToLocation();
+            }}
+          >
+            <input
+              type="text"
+              value={locText}
+              placeholder="住所・緯度経度・GoogleマップのURL"
+              onChange={(e) => setLocText(e.target.value)}
+            />
+            <button type="submit">移動</button>
+          </form>
+          {locMsg && <p className="locate-msg">{locMsg}</p>}
         </div>
       </div>
 

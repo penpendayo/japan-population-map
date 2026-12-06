@@ -4,6 +4,7 @@ import * as maplibregl from "maplibre-gl";
 import type { FilterSpecification, MapGeoJSONFeature, StyleSpecification } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Combo, { type ComboOption } from "@/components/Combo";
 import {
   NO_DATA_COLOR,
   RATE_BINS,
@@ -20,15 +21,6 @@ import {
 type Bbox = [number, number, number, number];
 type Place = { code: string; name: string; bbox: Bbox };
 type Places = { prefs: Place[]; cities: Place[] };
-/** [地区名, 市区町村コード, 西, 南, 東, 北] */
-type SearchRow = [string, string, number, number, number, number];
-type Hit = {
-  label: string;
-  sub: string;
-  bbox: Bbox;
-  pref: string;
-  city: string;
-};
 
 const UNITS_MIN_ZOOM = 9;
 const BASEMAP = {
@@ -158,9 +150,6 @@ export default function MapApp() {
   const [places, setPlaces] = useState<Places | null>(null);
   const [pref, setPref] = useState("");
   const [city, setCity] = useState("");
-  const [query, setQuery] = useState("");
-  const [hits, setHits] = useState<Hit[]>([]);
-  const searchIndex = useRef<Map<string, SearchRow[]>>(new Map());
 
   const prefByCode = useMemo(() => new Map((places?.prefs ?? []).map((p) => [p.code, p])), [places]);
   const cityByCode = useMemo(() => new Map((places?.cities ?? []).map((c) => [c.code, c])), [places]);
@@ -301,78 +290,25 @@ export default function MapApp() {
     );
   }, []);
 
-  // ---- 地名検索
-  const loadIndex = useCallback(async (codes: string[]) => {
-    await Promise.all(
-      codes
-        .filter((c) => !searchIndex.current.has(c))
-        .map(async (c) => {
-          const r = await fetch(`/data/search/${c}.json`);
-          if (r.ok) searchIndex.current.set(c, (await r.json()) as SearchRow[]);
+  // 都道府県・市区町村の入力欄の候補
+  const prefOptions = useMemo<ComboOption[]>(
+    () =>
+      (places?.prefs ?? []).map((p) => ({
+        value: p.code,
+        label: p.name,
+        group: REGIONS.find((r) => Number(p.code) >= r.from && Number(p.code) <= r.to)?.name,
+      })),
+    [places],
+  );
+  const cityOptions = useMemo<ComboOption[]>(
+    () =>
+      (places?.cities ?? [])
+        .filter((c) => !pref || c.code.startsWith(pref))
+        .map((c) => {
+          const prefName = prefByCode.get(c.code.slice(0, 2))?.name ?? "";
+          return { value: c.code, label: c.name, group: pref ? undefined : prefName, sub: pref ? undefined : prefName };
         }),
-    );
-  }, []);
-
-  useEffect(() => {
-    const q = query.trim();
-    if (!q || !places) {
-      setHits([]);
-      return;
-    }
-    let cancelled = false;
-    const results: Hit[] = [];
-    for (const p of places.prefs)
-      if (p.name.includes(q))
-        results.push({
-          label: p.name,
-          sub: "都道府県",
-          bbox: p.bbox,
-          pref: p.code,
-          city: "",
-        });
-    for (const c of places.cities)
-      if (c.name.includes(q) && (!pref || c.code.startsWith(pref)))
-        results.push({
-          label: c.name,
-          sub: prefByCode.get(c.code.slice(0, 2))?.name ?? "",
-          bbox: c.bbox,
-          pref: c.code.slice(0, 2),
-          city: c.code,
-        });
-    setHits(results.slice(0, 30));
-    if (q.length < 2 && !pref) return;
-    const codes = pref ? [pref] : places.prefs.map((p) => p.code);
-    const timer = setTimeout(async () => {
-      await loadIndex(codes);
-      if (cancelled) return;
-      const more: Hit[] = [];
-      for (const code of codes) {
-        for (const row of searchIndex.current.get(code) ?? []) {
-          if (city && row[1] !== city) continue;
-          if (!row[0].includes(q)) continue;
-          const c = cityByCode.get(row[1]);
-          more.push({
-            label: row[0],
-            sub: `${prefByCode.get(code)?.name ?? ""} ${c?.name ?? ""}`,
-            bbox: [row[2], row[3], row[4], row[5]],
-            pref: code,
-            city: row[1],
-          });
-          if (more.length >= 50) break;
-        }
-        if (more.length >= 50) break;
-      }
-      setHits([...results, ...more].slice(0, 60));
-    }, 250);
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [query, places, pref, city, loadIndex, prefByCode, cityByCode]);
-
-  const citiesInPref = useMemo(
-    () => (places?.cities ?? []).filter((c) => pref && c.code.startsWith(pref)),
-    [places, pref],
+    [places, pref, prefByCode],
   );
 
   // 増減率と人口で区分が違うので、切り替えたらチェックを全部つけ直す
@@ -433,73 +369,33 @@ export default function MapApp() {
         )}
 
         <div className="search">
-          <div className="row">
-            <select
-              value={pref}
-              onChange={(e) => {
-                setPref(e.target.value);
-                setCity("");
-                const p = prefByCode.get(e.target.value);
-                if (p) flyTo(p.bbox);
-              }}
-            >
-              <option value="">都道府県</option>
-              {REGIONS.map((r) => (
-                <optgroup key={r.name} label={r.name}>
-                  {(places?.prefs ?? [])
-                    .filter((p) => Number(p.code) >= r.from && Number(p.code) <= r.to)
-                    .map((p) => (
-                      <option key={p.code} value={p.code}>
-                        {p.name}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-            <select
-              value={city}
-              disabled={!pref}
-              onChange={(e) => {
-                setCity(e.target.value);
-                const c = cityByCode.get(e.target.value);
-                if (c) flyTo(c.bbox);
-              }}
-            >
-              <option value="">市区町村</option>
-              {citiesInPref.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <input
-            type="search"
-            placeholder="地名で検索（例：下津野）"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+          <Combo
+            value={pref}
+            options={prefOptions}
+            placeholder="都道府県（例：和歌山）"
+            onSelect={(code) => {
+              setPref(code);
+              setCity("");
+              const p = prefByCode.get(code);
+              if (p) flyTo(p.bbox);
+            }}
           />
-          {hits.length > 0 && (
-            <ul className="hits">
-              {hits.map((h, i) => (
-                <li key={`${h.label}-${i}`}>
-                  <button
-                    onClick={() => {
-                      // 選んだ場所に合わせて都道府県・市区町村のセレクターも切り替える
-                      setPref(h.pref);
-                      setCity(h.city);
-                      setQuery("");
-                      setHits([]);
-                      flyTo(h.bbox, 15);
-                    }}
-                  >
-                    <strong>{h.label}</strong>
-                    <span>{h.sub}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <Combo
+            value={city}
+            options={cityOptions}
+            placeholder="市区町村（例：有田川町）"
+            onSelect={(code) => {
+              setCity(code);
+              const c = cityByCode.get(code);
+              if (c) {
+                setPref(code.slice(0, 2));
+                flyTo(c.bbox);
+              } else {
+                const p = prefByCode.get(pref);
+                if (p) flyTo(p.bbox);
+              }
+            }}
+          />
         </div>
       </div>
 

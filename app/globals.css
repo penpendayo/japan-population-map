@@ -613,15 +613,6 @@ label.legend-item {
   font-size: 13px;
   cursor: pointer;
 }
-.detail th small {
-  margin-left: 4px;
-  font-size: 10px;
-  color: #8a5a00;
-}
-.detail tr.future td,
-.detail tr.future th {
-  color: #6b4a10;
-}
 
 /* ---- 年の選択（1本の年表とつまみ） */
 .yslider {
@@ -632,19 +623,12 @@ label.legend-item {
   font-size: 14px;
   margin-bottom: 4px;
 }
-.yslider-note {
-  margin-left: 6px;
-  font-weight: normal;
-  font-size: 11px;
-  color: #8a5a00;
-}
 .yslider-track-wrap {
   position: relative;
   height: 22px;
   margin: 0 8px;
 }
 .yslider-track,
-.yslider-future,
 .yslider-range {
   position: absolute;
   top: 9px;
@@ -655,9 +639,6 @@ label.legend-item {
   left: 0;
   right: 0;
   background: #ddd;
-}
-.yslider-future {
-  background: repeating-linear-gradient(90deg, #e6c98a 0 4px, transparent 4px 7px);
 }
 .yslider-range {
   background: #2166ac;
@@ -718,9 +699,6 @@ label.legend-item {
   color: #888;
   cursor: pointer;
   font-variant-numeric: tabular-nums;
-}
-.yslider-labels button.future {
-  color: #b08a40;
 }
 .yslider-labels button.on {
   color: #111;

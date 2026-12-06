@@ -10,17 +10,17 @@ export const popKey = (y: Year) => `p${y % 100}`;
 
 export const NO_DATA_COLOR = "#ffffff";
 
-/** 増減率: 赤（減少）〜灰（±5%未満）〜青（増加） */
+/** 増減率: 赤（減少）〜灰（±5%未満）〜青（増加）。灰と薄い赤・青が見分けやすいよう、灰は中間の明るさにする */
 export const RATE_BINS: { min: number | null; color: string; label: string }[] = [
-  { min: null, color: "#b2182b", label: "−30%以下" },
-  { min: -0.3, color: "#d6604d", label: "−30〜−20%" },
-  { min: -0.2, color: "#f4a582", label: "−20〜−10%" },
-  { min: -0.1, color: "#fddbc7", label: "−10〜−5%" },
-  { min: -0.05, color: "#d9d9d9", label: "±5%未満" },
-  { min: 0.05, color: "#d1e5f0", label: "+5〜+10%" },
-  { min: 0.1, color: "#92c5de", label: "+10〜+20%" },
-  { min: 0.2, color: "#4393c3", label: "+20〜+30%" },
-  { min: 0.3, color: "#2166ac", label: "+30%以上" },
+  { min: null, color: "#a50f15", label: "−30%以下" },
+  { min: -0.3, color: "#de2d26", label: "−30〜−20%" },
+  { min: -0.2, color: "#fb6a4a", label: "−20〜−10%" },
+  { min: -0.1, color: "#fcae91", label: "−10〜−5%" },
+  { min: -0.05, color: "#bdbdbd", label: "±5%未満" },
+  { min: 0.05, color: "#9ecae1", label: "+5〜+10%" },
+  { min: 0.1, color: "#6baed6", label: "+10〜+20%" },
+  { min: 0.2, color: "#3182bd", label: "+20〜+30%" },
+  { min: 0.3, color: "#08519c", label: "+30%以上" },
 ];
 
 const BLUES = ["#f7fbff", "#deebf7", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5", "#08519c", "#08306b"];

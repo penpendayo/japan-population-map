@@ -89,7 +89,7 @@ function buildStyle(tilesUrl: string): StyleSpecification {
         source: "pop",
         "source-layer": "units",
         minzoom: UNITS_MIN_ZOOM,
-        paint: { "fill-color": NO_DATA_COLOR, "fill-opacity": 0.72 },
+        paint: { "fill-color": NO_DATA_COLOR, "fill-opacity": 0.8 },
       },
       {
         id: "units-line",

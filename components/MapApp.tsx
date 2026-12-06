@@ -8,6 +8,7 @@ import {
   NO_DATA_COLOR,
   RATE_BINS,
   YEARS,
+  binFilter,
   fillColor,
   formatRate,
   popBins,
@@ -150,6 +151,9 @@ export default function MapApp() {
   const [yearB, setYearB] = useState<Year>(2025);
   const [popYear, setPopYear] = useState<Year>(2025);
   const [zoom, setZoom] = useState(5);
+  // 凡例のチェック（区分の番号は色の薄い・小さい方から。データなしは別）
+  const [binVisible, setBinVisible] = useState<boolean[]>(() => Array(9).fill(true));
+  const [noDataVisible, setNoDataVisible] = useState(true);
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [places, setPlaces] = useState<Places | null>(null);
   const [pref, setPref] = useState("");
@@ -254,15 +258,28 @@ export default function MapApp() {
     map.setPaintProperty("units-fill", "fill-color", fillColor(mode, a, b, "units"));
     map.setPaintProperty("cities-fill", "fill-color", fillColor(mode, a, b, "cities"));
     // 市区町村・都道府県を選んだら、そこの地区だけ塗る（ほかは背景地図だけになる）
-    const filter: FilterSpecification | null = city
+    const area: FilterSpecification | null = city
       ? ["==", ["get", "c"], city]
       : pref
         ? ["==", ["slice", ["get", "c"], 0, 2], pref]
         : null;
-    for (const id of ["units-fill", "units-line", "cities-fill", "cities-line", "cities-outline-on-units"]) {
-      if (map.getLayer(id)) map.setFilter(id, filter);
+    // 凡例でチェックを外した区分は表示しない
+    const withBins = (layer: "units" | "cities"): FilterSpecification | null => {
+      const bins = binFilter(mode, a, b, layer, binVisible, noDataVisible);
+      if (!bins) return area;
+      return (area ? ["all", area, bins] : bins) as FilterSpecification;
+    };
+    const filters: Record<string, FilterSpecification | null> = {
+      "units-fill": withBins("units"),
+      "units-line": withBins("units"),
+      "cities-fill": withBins("cities"),
+      "cities-line": withBins("cities"),
+      "cities-outline-on-units": area,
+    };
+    for (const [id, f] of Object.entries(filters)) {
+      if (map.getLayer(id)) map.setFilter(id, f);
     }
-  }, [mode, yearA, yearB, popYear, pref, city]);
+  }, [mode, yearA, yearB, popYear, pref, city, binVisible, noDataVisible]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -357,6 +374,12 @@ export default function MapApp() {
     () => (places?.cities ?? []).filter((c) => pref && c.code.startsWith(pref)),
     [places, pref],
   );
+
+  // 増減率と人口で区分が違うので、切り替えたらチェックを全部つけ直す
+  useEffect(() => {
+    setBinVisible(Array(9).fill(true));
+    setNoDataVisible(true);
+  }, [mode]);
 
   const legendLayer: "units" | "cities" = zoom >= UNITS_MIN_ZOOM ? "units" : "cities";
   const legend =
@@ -485,15 +508,42 @@ export default function MapApp() {
           {mode === "rate" ? `増減率（${yearA}→${yearB}年）` : `人口（${popYear}年）`}
           <span className="legend-unit">{legendLayer === "units" ? "町丁・字" : "市区町村"}</span>
         </div>
-        {legend.map((l) => (
-          <div key={l.label} className="legend-item">
-            <span className="swatch" style={{ background: l.color }} />
-            {l.label}
-          </div>
-        ))}
-        <div className="legend-item">
+        {legend.map((l, i) => {
+          const bin = legend.length - 1 - i; // 凡例は大きい方が上、区分の番号は小さい方から
+          return (
+            <label key={l.label} className="legend-item">
+              <input
+                type="checkbox"
+                checked={binVisible[bin]}
+                onChange={(e) => setBinVisible((v) => v.map((x, j) => (j === bin ? e.target.checked : x)))}
+              />
+              <span className="swatch" style={{ background: l.color }} />
+              {l.label}
+            </label>
+          );
+        })}
+        <label className="legend-item">
+          <input type="checkbox" checked={noDataVisible} onChange={(e) => setNoDataVisible(e.target.checked)} />
           <span className="swatch nodata" />
           データなし
+        </label>
+        <div className="legend-actions">
+          <button
+            onClick={() => {
+              setBinVisible(Array(9).fill(true));
+              setNoDataVisible(true);
+            }}
+          >
+            すべて表示
+          </button>
+          <button
+            onClick={() => {
+              setBinVisible(Array(9).fill(false));
+              setNoDataVisible(false);
+            }}
+          >
+            すべて外す
+          </button>
         </div>
         {legendLayer === "cities" && <p className="hint">拡大すると町丁・字ごとに表示します</p>}
       </div>

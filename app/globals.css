@@ -108,6 +108,26 @@ input {
   font-size: 11px;
   white-space: nowrap;
 }
+.legend-item input {
+  margin: 0;
+}
+.legend-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.legend-actions button {
+  flex: 1;
+  font-size: 11px;
+  padding: 3px 0;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+}
+label.legend-item {
+  cursor: pointer;
+}
 .legend-item {
   display: flex;
   align-items: center;

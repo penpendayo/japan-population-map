@@ -72,3 +72,34 @@ export function formatRate(from?: number, to?: number): string {
   const s = (r * 100).toFixed(1);
   return `${r > 0 ? "+" : r < 0 ? "−" : "±"}${s.replace("-", "")}%`;
 }
+
+/** 凡例の区分ごとの条件。visible[i] が false の区分（と noData が false ならデータなし）を地図から外す */
+export function binFilter(
+  mode: Mode,
+  a: Year,
+  b: Year,
+  layer: "units" | "cities",
+  visible: boolean[],
+  noData: boolean,
+): ExpressionSpecification | null {
+  const mins: (number | null)[] =
+    mode === "rate" ? RATE_BINS.map((bin) => bin.min) : [null, ...POP_BREAKS[layer]];
+  if (visible.slice(0, mins.length).every(Boolean) && noData) return null;
+  const valid: ExpressionSpecification =
+    mode === "rate"
+      ? ["all", ["has", popKey(a)], ["has", popKey(b)], [">", ["get", popKey(a)], 0]]
+      : ["has", popKey(b)];
+  const value: ExpressionSpecification = mode === "rate" ? rateExpression(a, b) : ["get", popKey(b)];
+  const conds: ExpressionSpecification[] = [];
+  mins.forEach((min, i) => {
+    if (!visible[i]) return;
+    const max = mins[i + 1];
+    const c: ExpressionSpecification[] = [valid];
+    if (min != null) c.push([">=", value, min]);
+    if (max != null) c.push(["<", value, max]);
+    conds.push(["all", ...c] as ExpressionSpecification);
+  });
+  if (noData) conds.push(["!", valid]);
+  if (conds.length === 0) return ["boolean", false];
+  return ["any", ...conds] as ExpressionSpecification;
+}

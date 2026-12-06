@@ -327,3 +327,10 @@ label.legend-item {
   color: #ccc;
   cursor: default;
 }
+.fade-toggle {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #eee;
+  font-size: 11px;
+  color: #444;
+}

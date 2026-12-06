@@ -15,6 +15,8 @@ import {
   formatRate,
   popBins,
   popKey,
+  unitsOpacity,
+  FADE_STEPS,
   type Mode,
   type Year,
 } from "@/lib/style";
@@ -84,6 +86,15 @@ function buildStyle(tilesUrl: string): StyleSpecification {
           "line-width": ["case", ["boolean", ["feature-state", "hover"], false], 2, 0.4],
         },
       },
+      // 薄く塗る地区に背景地図の色が透けないよう、白い下地を敷く
+      {
+        id: "units-under",
+        type: "fill",
+        source: "pop",
+        "source-layer": "units",
+        minzoom: UNITS_MIN_ZOOM,
+        paint: { "fill-color": "#ffffff", "fill-opacity": 0.6 },
+      },
       {
         id: "units-fill",
         type: "fill",
@@ -147,6 +158,8 @@ export default function MapApp() {
   // 凡例のチェック（区分の番号は色の薄い・小さい方から。データなしは別）
   const [binVisible, setBinVisible] = useState<boolean[]>(() => Array(9).fill(true));
   const [noDataVisible, setNoDataVisible] = useState(true);
+  // 増減率で人口の少ない地区を薄くする
+  const [fadeSmall, setFadeSmall] = useState(true);
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [places, setPlaces] = useState<Places | null>(null);
   const [pref, setPref] = useState("");
@@ -250,6 +263,7 @@ export default function MapApp() {
     const b = mode === "rate" ? yearB : popYear;
     map.setPaintProperty("units-fill", "fill-color", fillColor(mode, a, b, "units"));
     map.setPaintProperty("cities-fill", "fill-color", fillColor(mode, a, b, "cities"));
+    map.setPaintProperty("units-fill", "fill-opacity", unitsOpacity(mode, a, b, fadeSmall));
     // 市区町村・都道府県を選んだら、そこの地区だけ塗る（ほかは背景地図だけになる）
     const area: FilterSpecification | null = city
       ? ["==", ["get", "c"], city]
@@ -263,6 +277,7 @@ export default function MapApp() {
       return (area ? ["all", area, bins] : bins) as FilterSpecification;
     };
     const filters: Record<string, FilterSpecification | null> = {
+      "units-under": withBins("units"),
       "units-fill": withBins("units"),
       "units-line": withBins("units"),
       "cities-fill": withBins("cities"),
@@ -272,7 +287,7 @@ export default function MapApp() {
     for (const [id, f] of Object.entries(filters)) {
       if (map.getLayer(id)) map.setFilter(id, f);
     }
-  }, [mode, yearA, yearB, popYear, pref, city, binVisible, noDataVisible]);
+  }, [mode, yearA, yearB, popYear, pref, city, binVisible, noDataVisible, fadeSmall]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -492,6 +507,12 @@ export default function MapApp() {
             すべて外す
           </button>
         </div>
+        {mode === "rate" && (
+          <label className="legend-item fade-toggle">
+            <input type="checkbox" checked={fadeSmall} onChange={(e) => setFadeSmall(e.target.checked)} />
+            人口が少ない地区（{FADE_STEPS[FADE_STEPS.length - 1].below}人未満）は薄く
+          </label>
+        )}
         {legendLayer === "cities" && <p className="hint">拡大すると町丁・字ごとに表示します</p>}
       </div>
 

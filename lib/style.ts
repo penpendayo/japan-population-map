@@ -103,3 +103,24 @@ export function binFilter(
   if (conds.length === 0) return ["boolean", false];
   return ["any", ...conds] as ExpressionSpecification;
 }
+
+/** 増減率で、人口の少ない地区を薄くする段階（2つの年の多い方の人口がこの人数未満なら、この濃さ） */
+export const FADE_STEPS: { below: number; opacity: number }[] = [
+  { below: 20, opacity: 0.2 },
+  { below: 50, opacity: 0.4 },
+  { below: 100, opacity: 0.6 },
+];
+export const FULL_OPACITY = 0.8;
+
+/** 町丁・字の塗りの濃さ。fade が true なら少人口の地区を薄くする */
+export function unitsOpacity(mode: Mode, a: Year, b: Year, fade: boolean): ExpressionSpecification | number {
+  if (mode !== "rate" || !fade) return FULL_OPACITY;
+  const steps: number[] = [FADE_STEPS[0].opacity];
+  FADE_STEPS.slice(1).forEach((s, i) => steps.push(FADE_STEPS[i].below, s.opacity));
+  steps.push(FADE_STEPS[FADE_STEPS.length - 1].below, FULL_OPACITY);
+  return [
+    "step",
+    ["max", ["coalesce", ["get", popKey(a)], 0], ["coalesce", ["get", popKey(b)], 0]],
+    ...steps,
+  ] as unknown as ExpressionSpecification;
+}

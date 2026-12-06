@@ -98,7 +98,14 @@ function Chart({ pops, highlight }: { pops: (number | undefined)[]; highlight: b
         (p, i) =>
           p && (
             <g key={YEARS[i]}>
-              <circle cx={p[0]} cy={p[1]} r={highlight[i] ? 4 : 3} fill={highlight[i] ? "#2166ac" : "#fff"} stroke="#2166ac" strokeWidth={1.5} />
+              <circle
+                cx={p[0]}
+                cy={p[1]}
+                r={highlight[i] ? 4 : 3}
+                fill={highlight[i] ? "#2166ac" : "#fff"}
+                stroke="#2166ac"
+                strokeWidth={1.5}
+              />
               <text x={p[0]} y={p[1] - 7} textAnchor="middle" fontSize={10} fill="#333">
                 {pops[i]!.toLocaleString("ja-JP")}
               </text>
@@ -106,7 +113,15 @@ function Chart({ pops, highlight }: { pops: (number | undefined)[]; highlight: b
           ),
       )}
       {YEARS.map((yr, i) => (
-        <text key={yr} x={x(i)} y={H - 4} textAnchor="middle" fontSize={10} fill={highlight[i] ? "#111" : "#888"} fontWeight={highlight[i] ? 700 : 400}>
+        <text
+          key={yr}
+          x={x(i)}
+          y={H - 4}
+          textAnchor="middle"
+          fontSize={10}
+          fill={highlight[i] ? "#111" : "#888"}
+          fontWeight={highlight[i] ? 700 : 400}
+        >
           {yr}
         </text>
       ))}

@@ -83,7 +83,12 @@ export default function SearchBox({
         }}
       />
       {text && (
-        <button className="combo-clear" aria-label="入力を消す" onMouseDown={(e) => e.preventDefault()} onClick={() => setText("")}>
+        <button
+          className="combo-clear"
+          aria-label="入力を消す"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => setText("")}
+        >
           ×
         </button>
       )}

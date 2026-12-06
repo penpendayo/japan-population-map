@@ -4,7 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import { FADE_STEPS, RATE_BINS, YEARS, formatRate, type Mode, type Year } from "@/lib/style";
 
 /** public/data/units/<市区町村>.json の 1行: [id, 名前, 2010, 2015, 2020, 2025年の人口, 範囲] */
-export type UnitRow = [number, string, number | null, number | null, number | null, number | null, [number, number, number, number]];
+export type UnitRow = [
+  number,
+  string,
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+  [number, number, number, number],
+];
 
 const cache = new Map<string, Promise<UnitRow[]>>();
 export function loadUnits(city: string): Promise<UnitRow[]> {

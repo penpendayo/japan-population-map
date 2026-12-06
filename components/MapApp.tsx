@@ -139,9 +139,23 @@ function buildStyle(tilesUrl: string): StyleSpecification {
             ["linear"],
             ["zoom"],
             9,
-            ["case", ["boolean", ["feature-state", "selected"], false], 3, ["boolean", ["feature-state", "hover"], false], 2.2, 0.15],
+            [
+              "case",
+              ["boolean", ["feature-state", "selected"], false],
+              3,
+              ["boolean", ["feature-state", "hover"], false],
+              2.2,
+              0.15,
+            ],
             14,
-            ["case", ["boolean", ["feature-state", "selected"], false], 3.5, ["boolean", ["feature-state", "hover"], false], 2.6, 0.8],
+            [
+              "case",
+              ["boolean", ["feature-state", "selected"], false],
+              3.5,
+              ["boolean", ["feature-state", "hover"], false],
+              2.6,
+              0.8,
+            ],
           ],
         },
       },
@@ -186,6 +200,8 @@ export default function MapApp() {
   const [fadeSmall, setFadeSmall] = useState(true);
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [detail, setDetail] = useState<DetailInfo | null>(null);
+  // スマホで下から引き出す欄を開いているか
+  const [sheetOpen, setSheetOpen] = useState(false);
   // マウスのある端末だけ、乗せた時の小さな表示を出す（スマホは押して詳しい欄）
   const [canHover, setCanHover] = useState(true);
   useEffect(() => setCanHover(window.matchMedia("(hover: hover)").matches), []);
@@ -226,8 +242,13 @@ export default function MapApp() {
       minZoom: 4,
       maxZoom: 16,
       hash: true,
-      attributionControl: { compact: false },
+      // スマホでは出典を (i) ボタンにたたむ
+      attributionControl: { compact: window.innerWidth <= 640 },
     });
+    // たたんだ出典は最初から閉じておく（MapLibre は最初だけ開いて表示する）
+    map.once("load", () =>
+      containerRef.current?.querySelector(".maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"),
+    );
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     map.addControl(
       new maplibregl.GeolocateControl({
@@ -362,7 +383,14 @@ export default function MapApp() {
         [bbox[2], bbox[3]],
       ],
       // 広い画面では左上のパネルに隠れないよう、左を空ける
-      { padding: window.innerWidth > 700 ? { top: 40, bottom: 40, right: 60, left: 320 } : 40, maxZoom, duration: 1200 },
+      {
+        padding:
+          window.innerWidth > 700
+            ? { top: 40, bottom: 40, right: 60, left: 320 }
+            : { top: 30, bottom: 150, left: 20, right: 50 },
+        maxZoom,
+        duration: 1200,
+      },
     );
   }, []);
 
@@ -429,7 +457,9 @@ export default function MapApp() {
   // 選んだ地域全体が入るように移動する
   const fitAreas = useCallback(
     (codes: string[]) => {
-      const boxes = codes.map((c) => (c.length === 2 ? prefByCode.get(c) : cityByCode.get(c))?.bbox).filter(Boolean) as Bbox[];
+      const boxes = codes
+        .map((c) => (c.length === 2 ? prefByCode.get(c) : cityByCode.get(c))?.bbox)
+        .filter(Boolean) as Bbox[];
       if (!boxes.length) return;
       flyTo([
         Math.min(...boxes.map((b) => b[0])),
@@ -442,10 +472,7 @@ export default function MapApp() {
   );
   const addArea = (code: string) => {
     // 都道府県を足したらその中の市区町村は外す。市区町村を足したらその都道府県は外す
-    const next = [
-      ...areas.filter((a) => (code.length === 2 ? a.slice(0, 2) !== code : a !== code.slice(0, 2))),
-      code,
-    ];
+    const next = [...areas.filter((a) => (code.length === 2 ? a.slice(0, 2) !== code : a !== code.slice(0, 2))), code];
     setAreas(next);
     setLocMsg("");
     markerRef.current?.remove();
@@ -483,14 +510,85 @@ export default function MapApp() {
       ? RATE_BINS.map((b) => ({ color: b.color, label: b.label })).reverse()
       : popBins(legendLayer).reverse();
 
+  const legendBody = (
+    <>
+      <div className="legend-title">
+        {mode === "rate" ? `増減率（${yearA}→${yearB}年）` : `人口（${popYear}年）`}
+        <span className="legend-unit">{legendLayer === "units" ? "町丁・字" : "市区町村"}</span>
+      </div>
+      {legend.map((l, i) => {
+        const bin = legend.length - 1 - i; // 凡例は大きい方が上、区分の番号は小さい方から
+        return (
+          <label key={l.label} className="legend-item">
+            <input
+              type="checkbox"
+              checked={binVisible[bin]}
+              onChange={(e) => setBinVisible((v) => v.map((x, j) => (j === bin ? e.target.checked : x)))}
+            />
+            <span className="swatch" style={{ background: l.color }} />
+            {l.label}
+          </label>
+        );
+      })}
+      <label className="legend-item">
+        <input type="checkbox" checked={noDataVisible} onChange={(e) => setNoDataVisible(e.target.checked)} />
+        <span className="swatch nodata" />
+        データなし
+      </label>
+      <div className="legend-actions">
+        <button
+          onClick={() => {
+            setBinVisible(Array(9).fill(true));
+            setNoDataVisible(true);
+          }}
+        >
+          すべて表示
+        </button>
+        <button
+          onClick={() => {
+            setBinVisible(Array(9).fill(false));
+            setNoDataVisible(false);
+          }}
+        >
+          すべて外す
+        </button>
+      </div>
+      {mode === "rate" && (
+        <label className="legend-item fade-toggle">
+          <input type="checkbox" checked={fadeSmall} onChange={(e) => setFadeSmall(e.target.checked)} />
+          人口が少ない地区（{FADE_STEPS[FADE_STEPS.length - 1].below}人未満）は薄く
+        </label>
+      )}
+      {legendLayer === "cities" && <p className="hint">拡大すると町丁・字ごとに表示します</p>}
+    </>
+  );
+
+  const title = mode === "rate" ? `増減率 ${yearA}→${yearB}年` : `人口 ${popYear}年`;
+
   return (
     <div className="app">
       <div ref={containerRef} className="map" />
 
-      <div className="panel">
-        <h1>町丁・字別 人口増減マップ</h1>
-        <p className="lead">国勢調査 小地域集計（2010・2015・2020・2025年）</p>
-        <div className="tabs" role="tablist">
+      {/* スマホでは画面の下から引き出す形。たたんでいる間は検索欄と色の帯だけ出す */}
+      <div className={`panel${sheetOpen ? " sheet-open" : ""}`}>
+        <button className="sheet-handle" onClick={() => setSheetOpen((o) => !o)} aria-expanded={sheetOpen}>
+          <span className="sheet-grip" />
+          <span className="sheet-summary">
+            {title}
+            {areas.length > 0 && `・${areas.length === 1 ? areaName(areas[0]) : `${areas.length}か所`}`}
+          </span>
+          <span className="sheet-toggle">{sheetOpen ? "たたむ ▼" : "設定・凡例 ▲"}</span>
+        </button>
+        <div className="sheet-strip">
+          {[...legend].reverse().map((l) => (
+            <span key={l.label} style={{ background: l.color }} />
+          ))}
+          <small>{legend[legend.length - 1].label}</small>
+          <small>{legend[0].label}</small>
+        </div>
+        <h1 className="sheet-extra">町丁・字別 人口増減マップ</h1>
+        <p className="lead sheet-extra">国勢調査 小地域集計（2010・2015・2020・2025年）</p>
+        <div className="tabs sheet-extra" role="tablist">
           <button className={mode === "rate" ? "on" : ""} onClick={() => setMode("rate")}>
             増減率
           </button>
@@ -498,30 +596,32 @@ export default function MapApp() {
             人口
           </button>
         </div>
-        {mode === "rate" ? (
-          <>
-            <YearButtons
-              label="比べる年"
-              value={yearA}
-              onChange={(y) => {
-                setYearA(y);
-                if (y >= yearB) setYearB(YEARS.find((v) => v > y) ?? YEARS[YEARS.length - 1]);
-              }}
-              disabled={(y) => y === YEARS[YEARS.length - 1]}
-            />
-            <YearButtons
-              label="→ この年まで"
-              value={yearB}
-              onChange={(y) => {
-                setYearB(y);
-                if (y <= yearA) setYearA([...YEARS].reverse().find((v) => v < y) ?? YEARS[0]);
-              }}
-              disabled={(y) => y === YEARS[0]}
-            />
-          </>
-        ) : (
-          <YearButtons label="年" value={popYear} onChange={setPopYear} />
-        )}
+        <div className="sheet-extra">
+          {mode === "rate" ? (
+            <>
+              <YearButtons
+                label="比べる年"
+                value={yearA}
+                onChange={(y) => {
+                  setYearA(y);
+                  if (y >= yearB) setYearB(YEARS.find((v) => v > y) ?? YEARS[YEARS.length - 1]);
+                }}
+                disabled={(y) => y === YEARS[YEARS.length - 1]}
+              />
+              <YearButtons
+                label="→ この年まで"
+                value={yearB}
+                onChange={(y) => {
+                  setYearB(y);
+                  if (y <= yearA) setYearA([...YEARS].reverse().find((v) => v < y) ?? YEARS[0]);
+                }}
+                disabled={(y) => y === YEARS[0]}
+              />
+            </>
+          ) : (
+            <YearButtons label="年" value={popYear} onChange={setPopYear} />
+          )}
+        </div>
 
         <div className="search">
           <SearchBox options={areaOptions} selected={areas} onAdd={addArea} onLocate={(t) => void goToLocation(t)} />
@@ -544,72 +644,31 @@ export default function MapApp() {
             </div>
           )}
         </div>
-        <Ranking
-          cities={areas.filter((a) => a.length === 5)}
-          cityName={(c) => cityByCode.get(c)?.name ?? c}
-          mode={mode}
-          yearA={yearA}
-          yearB={yearB}
-          popYear={popYear}
-          hideSmall={fadeSmall}
-          onPick={pickUnit}
-        />
+        <div className="legend legend-in-sheet sheet-extra">{legendBody}</div>
+        <div className="sheet-extra">
+          <Ranking
+            cities={areas.filter((a) => a.length === 5)}
+            cityName={(c) => cityByCode.get(c)?.name ?? c}
+            mode={mode}
+            yearA={yearA}
+            yearB={yearB}
+            popYear={popYear}
+            hideSmall={fadeSmall}
+            onPick={(city, row) => {
+              setSheetOpen(false);
+              pickUnit(city, row);
+            }}
+          />
+        </div>
       </div>
 
-      <div className="legend">
-        <div className="legend-title">
-          {mode === "rate" ? `増減率（${yearA}→${yearB}年）` : `人口（${popYear}年）`}
-          <span className="legend-unit">{legendLayer === "units" ? "町丁・字" : "市区町村"}</span>
-        </div>
-        {legend.map((l, i) => {
-          const bin = legend.length - 1 - i; // 凡例は大きい方が上、区分の番号は小さい方から
-          return (
-            <label key={l.label} className="legend-item">
-              <input
-                type="checkbox"
-                checked={binVisible[bin]}
-                onChange={(e) => setBinVisible((v) => v.map((x, j) => (j === bin ? e.target.checked : x)))}
-              />
-              <span className="swatch" style={{ background: l.color }} />
-              {l.label}
-            </label>
-          );
-        })}
-        <label className="legend-item">
-          <input type="checkbox" checked={noDataVisible} onChange={(e) => setNoDataVisible(e.target.checked)} />
-          <span className="swatch nodata" />
-          データなし
-        </label>
-        <div className="legend-actions">
-          <button
-            onClick={() => {
-              setBinVisible(Array(9).fill(true));
-              setNoDataVisible(true);
-            }}
-          >
-            すべて表示
-          </button>
-          <button
-            onClick={() => {
-              setBinVisible(Array(9).fill(false));
-              setNoDataVisible(false);
-            }}
-          >
-            すべて外す
-          </button>
-        </div>
-        {mode === "rate" && (
-          <label className="legend-item fade-toggle">
-            <input type="checkbox" checked={fadeSmall} onChange={(e) => setFadeSmall(e.target.checked)} />
-            人口が少ない地区（{FADE_STEPS[FADE_STEPS.length - 1].below}人未満）は薄く
-          </label>
-        )}
-        {legendLayer === "cities" && <p className="hint">拡大すると町丁・字ごとに表示します</p>}
-      </div>
+      <div className="legend legend-float">{legendBody}</div>
 
       {detail && (
         <Detail
-          info={detail.layer === "cities" ? { ...detail, name: cityByCode.get(detail.code)?.name ?? detail.name } : detail}
+          info={
+            detail.layer === "cities" ? { ...detail, name: cityByCode.get(detail.code)?.name ?? detail.name } : detail
+          }
           place={
             detail.layer === "units"
               ? `${prefByCode.get(detail.code.slice(0, 2))?.name ?? ""} ${cityByCode.get(detail.code)?.name ?? ""}`

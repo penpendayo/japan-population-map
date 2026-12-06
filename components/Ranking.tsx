@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FADE_STEPS, RATE_BINS, YEARS, formatRate, type Mode, type Year } from "@/lib/style";
+import { FADE_STEPS, RATE_BINS, YEARS, formatRate, isFuture, type Mode, type Year } from "@/lib/style";
 
 /** public/data/units/<市区町村>.json の 1行: [id, 名前, 2010, 2015, 2020, 2025年の人口, 範囲] */
 export type UnitRow = [
@@ -24,7 +24,10 @@ export function loadUnits(city: string): Promise<UnitRow[]> {
   return p;
 }
 
-const popOf = (r: UnitRow, y: Year) => r[2 + YEARS.indexOf(y)] as number | null;
+const popOf = (r: UnitRow, y: Year) => {
+  const i = (YEARS as readonly Year[]).indexOf(y);
+  return i < 0 ? null : (r[2 + i] as number | null);
+};
 const SMALL = FADE_STEPS[FADE_STEPS.length - 1].below;
 const MAX_CITIES = 20;
 const PAGE = 30;
@@ -92,6 +95,12 @@ export default function Ranking({
   }, [rows, mode, yearA, yearB, popYear, desc, hideSmall]);
 
   if (!key) return null;
+  if (mode === "rate" ? isFuture(yearA) || isFuture(yearB) : isFuture(popYear))
+    return (
+      <div className="ranking">
+        <p className="hint">2030年以降の推計は市区町村ごとだけなので、地区のランキングは出せません</p>
+      </div>
+    );
   const multi = cities.length > 1;
   return (
     <div className="ranking">

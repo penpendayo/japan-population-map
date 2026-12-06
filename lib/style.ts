@@ -1,7 +1,12 @@
 import type { ExpressionSpecification } from "maplibre-gl";
 
+/** 国勢調査の年（町丁・字と市区町村） */
 export const YEARS = [2010, 2015, 2020, 2025] as const;
-export type Year = (typeof YEARS)[number];
+/** 社人研の将来推計の年（市区町村だけ） */
+export const FUTURE_YEARS = [2030, 2035, 2040, 2045, 2050] as const;
+export const ALL_YEARS = [...YEARS, ...FUTURE_YEARS] as const;
+export type Year = (typeof ALL_YEARS)[number];
+export const isFuture = (y: Year) => y > YEARS[YEARS.length - 1];
 
 export type Mode = "rate" | "pop";
 

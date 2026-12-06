@@ -651,3 +651,40 @@ label.legend-item {
   font-size: 13px;
   cursor: pointer;
 }
+.years-buttons.future {
+  margin-top: 3px;
+  align-items: stretch;
+}
+.years-tag {
+  flex: none;
+  width: 36px;
+  font-size: 10px;
+  color: #8a5a00;
+  background: #fff4dc;
+  border: 1px solid #e6c98a;
+  border-radius: 4px 0 0 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.years-buttons.future button {
+  border-style: dashed;
+  border-left-width: 0;
+}
+.years-buttons.future button:first-of-type {
+  border-radius: 0;
+}
+.years-buttons.future button.on {
+  background: #8a5a00;
+  border-color: #8a5a00;
+  border-style: solid;
+}
+.detail th small {
+  margin-left: 4px;
+  font-size: 10px;
+  color: #8a5a00;
+}
+.detail tr.future td,
+.detail tr.future th {
+  color: #6b4a10;
+}

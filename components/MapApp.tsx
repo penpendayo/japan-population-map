@@ -12,6 +12,9 @@ import {
   NO_DATA_COLOR,
   RATE_BINS,
   YEARS,
+  ALL_YEARS,
+  FUTURE_YEARS,
+  isFuture,
   binFilter,
   fillColor,
   formatRate,
@@ -66,13 +69,22 @@ function buildStyle(tilesUrl: string): StyleSpecification {
         url: `pmtiles://${tilesUrl}`,
         attribution: DATA_ATTRIBUTION,
       },
+      // 市区町村だけの層。z9 までのタイルを拡大して使えるよう、最大ズームを 9 にした別のソースにする
+      // （将来推計の年を選んだ時は、拡大しても市区町村ごとに塗るため）
+      popc: {
+        type: "vector",
+        tiles: [`pmtiles://${tilesUrl}/{z}/{x}/{y}`],
+        minzoom: 4,
+        maxzoom: 9,
+        attribution: DATA_ATTRIBUTION,
+      },
     },
     layers: [
       { id: "base", type: "raster", source: "base" },
       {
         id: "cities-fill",
         type: "fill",
-        source: "pop",
+        source: "popc",
         "source-layer": "cities",
         maxzoom: UNITS_MIN_ZOOM,
         paint: { "fill-color": NO_DATA_COLOR, "fill-opacity": 0.75 },
@@ -80,7 +92,7 @@ function buildStyle(tilesUrl: string): StyleSpecification {
       {
         id: "cities-line",
         type: "line",
-        source: "pop",
+        source: "popc",
         "source-layer": "cities",
         maxzoom: UNITS_MIN_ZOOM,
         paint: {
@@ -162,7 +174,7 @@ function buildStyle(tilesUrl: string): StyleSpecification {
       {
         id: "cities-outline-on-units",
         type: "line",
-        source: "pop",
+        source: "popc",
         "source-layer": "cities",
         minzoom: UNITS_MIN_ZOOM,
         paint: { "line-color": "rgba(40,40,40,0.55)", "line-width": 1 },
@@ -216,9 +228,14 @@ export default function MapApp() {
   const selectedRef = useRef<{ sourceLayer: string; id: number } | null>(null);
   const select = useCallback((d: DetailInfo | null) => {
     const map = mapRef.current;
-    if (map && selectedRef.current) map.setFeatureState({ source: "pop", ...selectedRef.current }, { selected: false });
+    const src = (layer: string) => (layer === "cities" ? "popc" : "pop");
+    if (map && selectedRef.current)
+      map.setFeatureState(
+        { source: src(selectedRef.current.sourceLayer), ...selectedRef.current },
+        { selected: false },
+      );
     selectedRef.current = d ? { sourceLayer: d.layer, id: d.id } : null;
-    if (map && d) map.setFeatureState({ source: "pop", sourceLayer: d.layer, id: d.id }, { selected: true });
+    if (map && d) map.setFeatureState({ source: src(d.layer), sourceLayer: d.layer, id: d.id }, { selected: true });
     setDetail(d);
   }, []);
   // 地図のイベントから最新の select を呼ぶため
@@ -278,7 +295,7 @@ export default function MapApp() {
         return;
       }
       const key = {
-        source: "pop",
+        source: f.sourceLayer === "cities" ? "popc" : "pop",
         sourceLayer: f.sourceLayer as string,
         id: f.id,
       };
@@ -315,7 +332,9 @@ export default function MapApp() {
         id: Number(f.id),
         code: String(pr.c),
         name: String(pr.n ?? ""),
-        pops: YEARS.map((y) => (pr[popKey(y)] as number | undefined) ?? undefined),
+        pops: (f.sourceLayer === "units" ? YEARS : ALL_YEARS).map(
+          (y) => (pr[popKey(y)] as number | undefined) ?? undefined,
+        ),
       });
     });
     map.on("mouseout", () => {
@@ -343,6 +362,12 @@ export default function MapApp() {
     map.setPaintProperty("units-fill", "fill-color", fillColor(mode, a, b, "units"));
     map.setPaintProperty("cities-fill", "fill-color", fillColor(mode, a, b, "cities"));
     map.setPaintProperty("units-fill", "fill-opacity", unitsOpacity(mode, a, b, fadeSmall));
+    // 将来推計の年は市区町村だけ。拡大しても市区町村ごとに塗り、町丁・字は出さない
+    const future = isFuture(a) || isFuture(b);
+    map.setLayerZoomRange("cities-fill", 0, future ? 24 : UNITS_MIN_ZOOM);
+    map.setLayerZoomRange("cities-line", 0, future ? 24 : UNITS_MIN_ZOOM);
+    for (const id of ["units-under", "units-fill", "units-line", "cities-outline-on-units"])
+      map.setLayoutProperty(id, "visibility", future ? "none" : "visible");
     // 市区町村・都道府県を選んだら、そこの地区だけ塗る（ほかは背景地図だけになる）
     const shown = areas.some((a) => a.length === 5) ? areas.filter((a) => a.length === 5) : areas;
     const conds: FilterSpecification[] = shown.map((code) =>
@@ -371,7 +396,8 @@ export default function MapApp() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
-    if (map.isStyleLoaded()) applyPaint();
+    // タイルの読み込み中は isStyleLoaded() が false になるが、層があれば塗りは変えられる
+    applyPaint();
     map.on("style.load", applyPaint);
     return () => {
       map.off("style.load", applyPaint);
@@ -513,7 +539,7 @@ export default function MapApp() {
   const [urlRead, setUrlRead] = useState(false);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
-    const year = (v: string | null) => YEARS.find((y) => String(y) === v);
+    const year = (v: string | null) => ALL_YEARS.find((y) => String(y) === v);
     if (q.get("m") === "pop") setMode("pop");
     const a = year(q.get("a"));
     const b = year(q.get("b"));
@@ -550,7 +576,8 @@ export default function MapApp() {
     setNoDataVisible(true);
   }, [mode]);
 
-  const legendLayer: "units" | "cities" = zoom >= UNITS_MIN_ZOOM ? "units" : "cities";
+  const futureShown = mode === "rate" ? isFuture(yearA) || isFuture(yearB) : isFuture(popYear);
+  const legendLayer: "units" | "cities" = zoom >= UNITS_MIN_ZOOM && !futureShown ? "units" : "cities";
   const legend =
     mode === "rate"
       ? RATE_BINS.map((b) => ({ color: b.color, label: b.label })).reverse()
@@ -599,13 +626,18 @@ export default function MapApp() {
           すべて外す
         </button>
       </div>
-      {mode === "rate" && (
+      {mode === "rate" && !futureShown && (
         <label className="legend-item fade-toggle">
           <input type="checkbox" checked={fadeSmall} onChange={(e) => setFadeSmall(e.target.checked)} />
           人口が少ない地区（{FADE_STEPS[FADE_STEPS.length - 1].below}人未満）は薄く
         </label>
       )}
-      {legendLayer === "cities" && <p className="hint">拡大すると町丁・字ごとに表示します</p>}
+      {futureShown && (
+        <p className="hint">
+          2030年以降は社人研の将来推計人口（令和5年推計）で、市区町村ごとだけです。福島県の浜通り地域13市町村は推計が無いため「データなし」です。
+        </p>
+      )}
+      {legendLayer === "cities" && !futureShown && <p className="hint">拡大すると町丁・字ごとに表示します</p>}
     </>
   );
 
@@ -634,7 +666,7 @@ export default function MapApp() {
           <small>{legend[0].label}</small>
         </div>
         <h1 className="sheet-extra">町丁・字別 人口増減マップ</h1>
-        <p className="lead sheet-extra">国勢調査 小地域集計（2010・2015・2020・2025年）</p>
+        <p className="lead sheet-extra">国勢調査 小地域集計（2010〜2025年）＋将来推計（2030〜2050年、市区町村）</p>
         <div className="tabs sheet-extra" role="tablist">
           <button className={mode === "rate" ? "on" : ""} onClick={() => setMode("rate")}>
             増減率
@@ -651,16 +683,16 @@ export default function MapApp() {
                 value={yearA}
                 onChange={(y) => {
                   setYearA(y);
-                  if (y >= yearB) setYearB(YEARS.find((v) => v > y) ?? YEARS[YEARS.length - 1]);
+                  if (y >= yearB) setYearB(ALL_YEARS.find((v) => v > y) ?? ALL_YEARS[ALL_YEARS.length - 1]);
                 }}
-                disabled={(y) => y === YEARS[YEARS.length - 1]}
+                disabled={(y) => y === ALL_YEARS[ALL_YEARS.length - 1]}
               />
               <YearButtons
                 label="→ この年まで"
                 value={yearB}
                 onChange={(y) => {
                   setYearB(y);
-                  if (y <= yearA) setYearA([...YEARS].reverse().find((v) => v < y) ?? YEARS[0]);
+                  if (y <= yearA) setYearA([...ALL_YEARS].reverse().find((v) => v < y) ?? ALL_YEARS[0]);
                 }}
                 disabled={(y) => y === YEARS[0]}
               />
@@ -755,7 +787,7 @@ export default function MapApp() {
   );
 }
 
-/** 年を押すだけで選ぶボタンの列 */
+/** 年を押すだけで選ぶボタン。国勢調査の年と、将来推計（市区町村だけ）の年を 2段に分ける */
 function YearButtons({
   label,
   value,
@@ -767,16 +799,21 @@ function YearButtons({
   onChange: (y: Year) => void;
   disabled?: (y: Year) => boolean;
 }) {
+  const row = (years: readonly Year[], future: boolean) => (
+    <div className={`years-buttons${future ? " future" : ""}`}>
+      {future && <span className="years-tag">推計</span>}
+      {years.map((y) => (
+        <button key={y} className={y === value ? "on" : ""} disabled={disabled?.(y)} onClick={() => onChange(y)}>
+          {y}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="years">
       <span className="years-label">{label}</span>
-      <div className="years-buttons">
-        {YEARS.map((y) => (
-          <button key={y} className={y === value ? "on" : ""} disabled={disabled?.(y)} onClick={() => onChange(y)}>
-            {y}
-          </button>
-        ))}
-      </div>
+      {row(YEARS, false)}
+      {row(FUTURE_YEARS, true)}
     </div>
   );
 }
@@ -811,9 +848,14 @@ function Tooltip({
       <div className="tt-name">{info.layer === "units" ? p.n : cityName || p.n}</div>
       <table>
         <tbody>
-          {YEARS.map((y) => (
+          {(info.layer === "cities"
+            ? ALL_YEARS.filter((y) => !isFuture(y) || (mode === "pop" ? y === popYear : y === yearA || y === yearB))
+            : YEARS
+          ).map((y) => (
             <tr key={y} className={(mode === "pop" ? y === popYear : y === yearA || y === yearB) ? "sel" : ""}>
-              <th>{y}年</th>
+              <th>
+                {y}年{isFuture(y) && "（推計）"}
+              </th>
               <td>{fmt(pop(y))}</td>
             </tr>
           ))}

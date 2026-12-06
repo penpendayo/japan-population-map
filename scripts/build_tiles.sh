@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # data/work/ の地物から PMTiles と都道府県・市区町村の索引を作り、public/ に置く。
-# 必要なもの: tippecanoe（v2.17 以降。PMTiles を直接書き出せる）, python3
+# 必要なもの: tippecanoe（v2.17 以降。PMTiles を直接書き出せる）, python3（openpyxl）, data/ipss/kekkahyo1.xlsx
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -8,7 +8,8 @@ WORK=data/work
 mkdir -p public/tiles public/data "$WORK/tmp"
 
 cat "$WORK"/units/*.geojsonl > "$WORK/tmp/units.geojsonl"
-cat "$WORK"/cities/*.geojsonl > "$WORK/tmp/cities.geojsonl"
+# 市区町村には社人研の将来推計（2030〜2050年）を足す
+python3 -I scripts/add_projection.py
 
 # 市区町村（広域表示用, z4〜z9）
 tippecanoe -q -f -o "$WORK/tmp/cities.pmtiles" -l cities -Z4 -z9 \

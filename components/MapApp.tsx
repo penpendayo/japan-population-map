@@ -1,7 +1,7 @@
 "use client";
 
 import * as maplibregl from "maplibre-gl";
-import type { MapGeoJSONFeature, StyleSpecification } from "maplibre-gl";
+import type { FilterSpecification, MapGeoJSONFeature, StyleSpecification } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -217,7 +217,14 @@ export default function MapApp() {
     const b = mode === "rate" ? yearB : popYear;
     map.setPaintProperty("units-fill", "fill-color", fillColor(mode, a, b, "units"));
     map.setPaintProperty("cities-fill", "fill-color", fillColor(mode, a, b, "cities"));
-  }, [mode, yearA, yearB, popYear]);
+    // 都道府県を選んだら、その都道府県の地区だけ塗る（ほかは背景地図だけになる）
+    const filter: FilterSpecification | null = pref
+      ? ["==", ["slice", ["get", "c"], 0, 2], pref]
+      : null;
+    for (const id of ["units-fill", "units-line", "cities-fill", "cities-line", "cities-outline-on-units"]) {
+      if (map.getLayer(id)) map.setFilter(id, filter);
+    }
+  }, [mode, yearA, yearB, popYear, pref]);
 
   useEffect(() => {
     const map = mapRef.current;

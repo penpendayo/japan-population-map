@@ -267,44 +267,6 @@ label.legend-item {
   font-size: 11px;
 }
 
-.years {
-  margin-bottom: 8px;
-}
-.years-label {
-  display: block;
-  color: #555;
-  font-size: 11px;
-  margin-bottom: 2px;
-}
-.years-buttons {
-  display: flex;
-}
-.years-buttons button {
-  flex: 1;
-  padding: 4px 0;
-  border: 1px solid #bbb;
-  border-left-width: 0;
-  background: #fff;
-  font-size: 13px;
-  cursor: pointer;
-  font-variant-numeric: tabular-nums;
-}
-.years-buttons button:first-child {
-  border-left-width: 1px;
-  border-radius: 4px 0 0 4px;
-}
-.years-buttons button:last-child {
-  border-radius: 0 4px 4px 0;
-}
-.years-buttons button.on {
-  background: #2166ac;
-  border-color: #2166ac;
-  color: #fff;
-}
-.years-buttons button:disabled {
-  color: #ccc;
-  cursor: default;
-}
 .fade-toggle {
   margin-top: 6px;
   padding-top: 6px;
@@ -651,34 +613,6 @@ label.legend-item {
   font-size: 13px;
   cursor: pointer;
 }
-.years-buttons.future {
-  margin-top: 3px;
-  align-items: stretch;
-}
-.years-tag {
-  flex: none;
-  width: 36px;
-  font-size: 10px;
-  color: #8a5a00;
-  background: #fff4dc;
-  border: 1px solid #e6c98a;
-  border-radius: 4px 0 0 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.years-buttons.future button {
-  border-style: dashed;
-  border-left-width: 0;
-}
-.years-buttons.future button:first-of-type {
-  border-radius: 0;
-}
-.years-buttons.future button.on {
-  background: #8a5a00;
-  border-color: #8a5a00;
-  border-style: solid;
-}
 .detail th small {
   margin-left: 4px;
   font-size: 10px;
@@ -687,4 +621,116 @@ label.legend-item {
 .detail tr.future td,
 .detail tr.future th {
   color: #6b4a10;
+}
+
+/* ---- 年の選択（1本の年表とつまみ） */
+.yslider {
+  margin: 2px 0 10px;
+}
+.yslider-value {
+  font-weight: 600;
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+.yslider-note {
+  margin-left: 6px;
+  font-weight: normal;
+  font-size: 11px;
+  color: #8a5a00;
+}
+.yslider-track-wrap {
+  position: relative;
+  height: 22px;
+  margin: 0 8px;
+}
+.yslider-track,
+.yslider-future,
+.yslider-range {
+  position: absolute;
+  top: 9px;
+  height: 4px;
+  border-radius: 2px;
+}
+.yslider-track {
+  left: 0;
+  right: 0;
+  background: #ddd;
+}
+.yslider-future {
+  background: repeating-linear-gradient(90deg, #e6c98a 0 4px, transparent 4px 7px);
+}
+.yslider-range {
+  background: #2166ac;
+}
+.yslider input[type="range"] {
+  position: absolute;
+  left: -8px;
+  width: calc(100% + 16px);
+  top: 0;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  appearance: none;
+  -webkit-appearance: none;
+  pointer-events: none;
+}
+.yslider input[type="range"]::-webkit-slider-runnable-track {
+  background: none;
+  height: 22px;
+}
+.yslider input[type="range"]::-moz-range-track {
+  background: none;
+}
+.yslider input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  pointer-events: auto;
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid #2166ac;
+  cursor: grab;
+}
+.yslider input[type="range"]::-moz-range-thumb {
+  pointer-events: auto;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid #2166ac;
+  cursor: grab;
+}
+.yslider-labels {
+  position: relative;
+  height: 16px;
+  margin: 0 8px;
+}
+.yslider-labels button {
+  position: absolute;
+  transform: translateX(-50%);
+  border: 0;
+  background: none;
+  padding: 0 2px;
+  font-size: 10px;
+  color: #888;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.yslider-labels button.future {
+  color: #b08a40;
+}
+.yslider-labels button.on {
+  color: #111;
+  font-weight: 700;
+  font-size: 11px;
+}
+@media (pointer: coarse) {
+  .yslider input[type="range"]::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    margin-top: -1px;
+  }
 }

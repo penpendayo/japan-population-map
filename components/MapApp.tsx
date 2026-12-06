@@ -6,6 +6,7 @@ import { Protocol } from "pmtiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Detail, { type DetailInfo } from "@/components/Detail";
 import Ranking, { type UnitRow } from "@/components/Ranking";
+import YearSlider from "@/components/YearSlider";
 import Combo, { type ComboOption } from "@/components/Combo";
 import { geocodeAddress, isShortMapsUrl, parseLocation } from "@/lib/locate";
 import {
@@ -13,7 +14,6 @@ import {
   RATE_BINS,
   YEARS,
   ALL_YEARS,
-  FUTURE_YEARS,
   isFuture,
   binFilter,
   fillColor,
@@ -677,28 +677,15 @@ export default function MapApp() {
         </div>
         <div className="sheet-extra">
           {mode === "rate" ? (
-            <>
-              <YearButtons
-                label="比べる年"
-                value={yearA}
-                onChange={(y) => {
-                  setYearA(y);
-                  if (y >= yearB) setYearB(ALL_YEARS.find((v) => v > y) ?? ALL_YEARS[ALL_YEARS.length - 1]);
-                }}
-                disabled={(y) => y === ALL_YEARS[ALL_YEARS.length - 1]}
-              />
-              <YearButtons
-                label="→ この年まで"
-                value={yearB}
-                onChange={(y) => {
-                  setYearB(y);
-                  if (y <= yearA) setYearA([...ALL_YEARS].reverse().find((v) => v < y) ?? ALL_YEARS[0]);
-                }}
-                disabled={(y) => y === YEARS[0]}
-              />
-            </>
+            <YearSlider
+              values={[yearA, yearB]}
+              onChange={([a, b]) => {
+                setYearA(a);
+                setYearB(b);
+              }}
+            />
           ) : (
-            <YearButtons label="年" value={popYear} onChange={setPopYear} />
+            <YearSlider values={[popYear]} onChange={([y]) => setPopYear(y)} />
           )}
         </div>
 
@@ -783,37 +770,6 @@ export default function MapApp() {
           popYear={popYear}
         />
       )}
-    </div>
-  );
-}
-
-/** 年を押すだけで選ぶボタン。国勢調査の年と、将来推計（市区町村だけ）の年を 2段に分ける */
-function YearButtons({
-  label,
-  value,
-  onChange,
-  disabled,
-}: {
-  label: string;
-  value: Year;
-  onChange: (y: Year) => void;
-  disabled?: (y: Year) => boolean;
-}) {
-  const row = (years: readonly Year[], future: boolean) => (
-    <div className={`years-buttons${future ? " future" : ""}`}>
-      {future && <span className="years-tag">推計</span>}
-      {years.map((y) => (
-        <button key={y} className={y === value ? "on" : ""} disabled={disabled?.(y)} onClick={() => onChange(y)}>
-          {y}
-        </button>
-      ))}
-    </div>
-  );
-  return (
-    <div className="years">
-      <span className="years-label">{label}</span>
-      {row(YEARS, false)}
-      {row(FUTURE_YEARS, true)}
     </div>
   );
 }

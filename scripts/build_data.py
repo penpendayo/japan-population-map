@@ -45,6 +45,10 @@ WORK = ROOT / "data" / "work"
 YEARS = [2010, 2015, 2020, 2025]
 BASE_YEAR = 2020
 WATER_HCODE = 8154  # 水面調査区
+SUPPRESS_SHARE = 0.05
+# 新しい字・丁目をまとめ先の大字に寄せるのは、この人数以上のときだけ（小さな新区画のために
+# 大字全体を1つにまとめて細かさを失うのを避ける。寄せなかった分は「対応づけできなかった」に数える）
+PARENT_MERGE_MIN_POP = 100
 
 # ---------------------------------------------------------------- 名前の正規化
 
@@ -265,6 +269,7 @@ def build_pref(pref: str, code_changes) -> dict:
         by_city_name[city][n].append(uid)
         by_city_loose[city][loose(n)].append(uid)
 
+    unit_norm = {uid: n for (_, n), uid in unit_key_to_id.items()}
     uf = UF()
     for uid in range(len(units)):
         uf.find(uid)
@@ -273,6 +278,7 @@ def build_pref(pref: str, code_changes) -> dict:
     matched_leaves: dict[int, list[tuple[Leaf, list[int]]]] = {}
     stats: dict[str, dict] = {}
     city_totals: dict[int, dict[str, int]] = {y: defaultdict(int) for y in YEARS}
+    city_miss: dict[int, dict[str, int]] = {y: defaultdict(int) for y in YEARS}
 
     for year in YEARS:
         rows = read_2025_csv(pref) if year == 2025 else read_gis_csv(year, pref)
@@ -294,6 +300,11 @@ def build_pref(pref: str, code_changes) -> dict:
                 # この年だけ細かく分かれている（例: 2025年「那賀川町中島」、基準は「那賀川町」）→ 親の名前で
                 uids = match_leaf(Leaf(year, lf.city, lf.sub, lf.parent_name, lf.pop, None, lf.city_name),
                                   cands, by_city_name, by_city_loose)
+            if not uids and lf.parent_name and cands == [lf.city] and len(lf.sub) == 6 and (lf.pop or 0) >= PARENT_MERGE_MIN_POP:
+                # この年に新しくできた字・丁目（例: 2025年「上八万町中山」）→ 基準の同じ大字の区画全部にまとめる
+                pn = norm(lf.parent_name)
+                uids = sorted({u for k, us in by_code[lf.city].items() if k[:4] == lf.sub[:4]
+                               for u in us if unit_norm[u].startswith(pn)})
             if not uids and cands == [lf.city] and lf.sub:
                 # 名前で見つからない（名前が空、住居表示・町名変更など）→ 同じ市区町村の同じコード
                 uids = sorted({u for k, us in by_code[lf.city].items()
@@ -326,6 +337,12 @@ def build_pref(pref: str, code_changes) -> dict:
         pop_total = sum(lf.pop or 0 for lf, _ in result)
         miss = [(lf, u) for lf, u in result if not u and not (
             lf.hidden_to and any(by_sub.get((lf.city, t)) for t in lf.hidden_to))]
+        for lf, _ in miss:
+            tgt = lf.city if lf.city in city_info else (changes.get(lf.city) or [None, None])
+            if isinstance(tgt, list):
+                tgt = tgt[0] if len(tgt) == 1 else None
+            if tgt and lf.pop:
+                city_miss[year][tgt] += lf.pop
         stats[str(year)] = {
             "leaves": total,
             "unmatched": len(miss),
@@ -349,6 +366,15 @@ def build_pref(pref: str, code_changes) -> dict:
                 continue
             c = uf.find(uids[0])
             comp_pop[c][year] = comp_pop[c].get(year, 0) + (lf.pop or 0)
+
+    # 対応づけできなかった人口が市区町村の人口の SUPPRESS_SHARE を超える年は、その市区町村の
+    # 町丁・字の値を出さない（一部の区画だけ人口が欠けて、見かけの大きな増減になるのを避ける）。
+    # 市区町村レベルの合計は出す。
+    suppressed = {y: sorted(c for c, m in city_miss[y].items()
+                            if city_totals[y].get(c) and m / city_totals[y][c] > SUPPRESS_SHARE)
+                  for y in YEARS}
+    for y in YEARS:
+        stats[str(y)]["suppressed_cities"] = [f"{c} {city_info[c]['city_name']}" for c in suppressed[y]]
 
     WORK.joinpath("units").mkdir(parents=True, exist_ok=True)
     WORK.joinpath("cities").mkdir(parents=True, exist_ok=True)
@@ -375,7 +401,7 @@ def build_pref(pref: str, code_changes) -> dict:
             props = {"id": int(pref) * 1_000_000 + c, "c": city, "n": label}
             for y in YEARS:
                 v = comp_pop[c].get(y)
-                if v is not None:
+                if v is not None and city not in suppressed[y]:
                     props[f"p{y % 100}"] = v
                 else:
                     no_data[str(y)] += 1
@@ -447,8 +473,8 @@ def match_leaf(lf: Leaf, cands: list[str], by_name, by_loose) -> list[int]:
                     if k.endswith(v) and re.search(r"(町|村|大字)$", k[: -len(v)])]
             if len(hits) == 1:
                 return list(hits[0])
-    # 3) 粒度違い: この年は「本町」、基準は「本町1丁目」「本町2丁目」…
-    for v in variants:
+    # 3) 粒度違い: この年は「本町」、基準は「本町1丁目」「本町2丁目」…（「瀬崎町」→「瀬崎1丁目」も）
+    for v in variants + [re.sub(r"町$", "", v) for v in variants if len(v) > 2 and v.endswith("町")]:
         hits = [u for c in cands for k, us in by_name[c].items()
                 if k.startswith(v) and CHOME_RE.match(k[len(v):]) for u in us]
         if hits:

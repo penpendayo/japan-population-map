@@ -4,7 +4,7 @@ import * as maplibregl from "maplibre-gl";
 import type { FilterSpecification, MapGeoJSONFeature, StyleSpecification } from "maplibre-gl";
 import { Protocol } from "pmtiles";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Combo, { type ComboOption } from "@/components/Combo";
+import SearchBox, { type AreaOption } from "@/components/SearchBox";
 import { geocodeAddress, isShortMapsUrl, parseLocation } from "@/lib/locate";
 import {
   NO_DATA_COLOR,
@@ -162,9 +162,8 @@ export default function MapApp() {
   const [fadeSmall, setFadeSmall] = useState(true);
   const [hover, setHover] = useState<HoverInfo | null>(null);
   const [places, setPlaces] = useState<Places | null>(null);
-  const [pref, setPref] = useState("");
-  const [city, setCity] = useState("");
-  const [locText, setLocText] = useState("");
+  // 絞り込む都道府県（2桁）・市区町村（5桁）のコード。複数選べる
+  const [areas, setAreas] = useState<string[]>([]);
   const [locMsg, setLocMsg] = useState("");
   const markerRef = useRef<maplibregl.Marker | null>(null);
 
@@ -265,11 +264,10 @@ export default function MapApp() {
     map.setPaintProperty("cities-fill", "fill-color", fillColor(mode, a, b, "cities"));
     map.setPaintProperty("units-fill", "fill-opacity", unitsOpacity(mode, a, b, fadeSmall));
     // 市区町村・都道府県を選んだら、そこの地区だけ塗る（ほかは背景地図だけになる）
-    const area: FilterSpecification | null = city
-      ? ["==", ["get", "c"], city]
-      : pref
-        ? ["==", ["slice", ["get", "c"], 0, 2], pref]
-        : null;
+    const conds: FilterSpecification[] = areas.map((code) =>
+      code.length === 2 ? ["==", ["slice", ["get", "c"], 0, 2], code] : ["==", ["get", "c"], code],
+    );
+    const area: FilterSpecification | null = conds.length ? (["any", ...conds] as FilterSpecification) : null;
     // 凡例でチェックを外した区分は表示しない
     const withBins = (layer: "units" | "cities"): FilterSpecification | null => {
       const bins = binFilter(mode, a, b, layer, binVisible, noDataVisible);
@@ -287,7 +285,7 @@ export default function MapApp() {
     for (const [id, f] of Object.entries(filters)) {
       if (map.getLayer(id)) map.setFilter(id, f);
     }
-  }, [mode, yearA, yearB, popYear, pref, city, binVisible, noDataVisible, fadeSmall]);
+  }, [mode, yearA, yearB, popYear, areas, binVisible, noDataVisible, fadeSmall]);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -305,14 +303,15 @@ export default function MapApp() {
         [bbox[0], bbox[1]],
         [bbox[2], bbox[3]],
       ],
-      { padding: 40, maxZoom, duration: 1200 },
+      // 広い画面では左上のパネルに隠れないよう、左を空ける
+      { padding: window.innerWidth > 700 ? { top: 40, bottom: 40, right: 60, left: 320 } : 40, maxZoom, duration: 1200 },
     );
   }, []);
 
   // ---- 場所へ移動（Google マップの URL・緯度経度・住所）
-  const goToLocation = useCallback(async () => {
+  const goToLocation = useCallback(async (text: string) => {
     const map = mapRef.current;
-    const q = locText.trim();
+    const q = text.trim();
     if (!map || !q) return;
     setLocMsg("");
     let loc = parseLocation(q);
@@ -337,34 +336,68 @@ export default function MapApp() {
       }
     }
     // 移動先が隠れないよう、都道府県・市区町村の絞り込みは外す
-    setPref("");
-    setCity("");
+    setAreas([]);
     setLocMsg(loc.label);
     markerRef.current?.remove();
     markerRef.current = new maplibregl.Marker({ color: "#e4572e" }).setLngLat([loc.lng, loc.lat]).addTo(map);
     map.flyTo({ center: [loc.lng, loc.lat], zoom: Math.max(loc.zoom ?? 15, UNITS_MIN_ZOOM), duration: 1200 });
-  }, [locText]);
+  }, []);
 
-  // 都道府県・市区町村の入力欄の候補
-  const prefOptions = useMemo<ComboOption[]>(
-    () =>
-      (places?.prefs ?? []).map((p) => ({
-        value: p.code,
+  // 検索欄の候補（都道府県は地方ごと、市区町村は都道府県名を添える）
+  const areaOptions = useMemo<AreaOption[]>(
+    () => [
+      ...(places?.prefs ?? []).map((p) => ({
+        code: p.code,
         label: p.name,
-        group: REGIONS.find((r) => Number(p.code) >= r.from && Number(p.code) <= r.to)?.name,
+        group: REGIONS.find((r) => Number(p.code) >= r.from && Number(p.code) <= r.to)?.name ?? "",
       })),
-    [places],
+      ...(places?.cities ?? []).map((c) => ({
+        code: c.code,
+        label: c.name,
+        group: "市区町村",
+        sub: prefByCode.get(c.code.slice(0, 2))?.name ?? "",
+      })),
+    ],
+    [places, prefByCode],
   );
-  const cityOptions = useMemo<ComboOption[]>(
-    () =>
-      (places?.cities ?? [])
-        .filter((c) => !pref || c.code.startsWith(pref))
-        .map((c) => {
-          const prefName = prefByCode.get(c.code.slice(0, 2))?.name ?? "";
-          return { value: c.code, label: c.name, group: pref ? undefined : prefName, sub: pref ? undefined : prefName };
-        }),
-    [places, pref, prefByCode],
+  const areaName = useCallback(
+    (code: string) =>
+      code.length === 2
+        ? (prefByCode.get(code)?.name ?? code)
+        : `${cityByCode.get(code)?.name ?? code}（${prefByCode.get(code.slice(0, 2))?.name ?? ""}）`,
+    [prefByCode, cityByCode],
   );
+
+  // 選んだ地域全体が入るように移動する
+  const fitAreas = useCallback(
+    (codes: string[]) => {
+      const boxes = codes.map((c) => (c.length === 2 ? prefByCode.get(c) : cityByCode.get(c))?.bbox).filter(Boolean) as Bbox[];
+      if (!boxes.length) return;
+      flyTo([
+        Math.min(...boxes.map((b) => b[0])),
+        Math.min(...boxes.map((b) => b[1])),
+        Math.max(...boxes.map((b) => b[2])),
+        Math.max(...boxes.map((b) => b[3])),
+      ]);
+    },
+    [prefByCode, cityByCode, flyTo],
+  );
+  const addArea = (code: string) => {
+    // 都道府県を足したらその中の市区町村は外す。市区町村を足したらその都道府県は外す
+    const next = [
+      ...areas.filter((a) => (code.length === 2 ? a.slice(0, 2) !== code : a !== code.slice(0, 2))),
+      code,
+    ];
+    setAreas(next);
+    setLocMsg("");
+    markerRef.current?.remove();
+    fitAreas(next);
+  };
+  const removeArea = (code: string) => {
+    const next = areas.filter((a) => a !== code);
+    setAreas(next);
+    fitAreas(next);
+  };
 
   // 増減率と人口で区分が違うので、切り替えたらチェックを全部つけ直す
   useEffect(() => {
@@ -419,49 +452,25 @@ export default function MapApp() {
         )}
 
         <div className="search">
-          <Combo
-            value={pref}
-            options={prefOptions}
-            placeholder="都道府県（例：和歌山）"
-            onSelect={(code) => {
-              setPref(code);
-              setCity("");
-              const p = prefByCode.get(code);
-              if (p) flyTo(p.bbox);
-            }}
-          />
-          <Combo
-            value={city}
-            options={cityOptions}
-            placeholder="市区町村（例：有田川町）"
-            onSelect={(code) => {
-              setCity(code);
-              const c = cityByCode.get(code);
-              if (c) {
-                setPref(code.slice(0, 2));
-                flyTo(c.bbox);
-              } else {
-                const p = prefByCode.get(pref);
-                if (p) flyTo(p.bbox);
-              }
-            }}
-          />
-          <form
-            className="locate"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void goToLocation();
-            }}
-          >
-            <input
-              type="text"
-              value={locText}
-              placeholder="住所・緯度経度・GoogleマップのURL"
-              onChange={(e) => setLocText(e.target.value)}
-            />
-            <button type="submit">移動</button>
-          </form>
+          <SearchBox options={areaOptions} selected={areas} onAdd={addArea} onLocate={(t) => void goToLocation(t)} />
           {locMsg && <p className="locate-msg">{locMsg}</p>}
+          {areas.length > 0 && (
+            <div className="chips">
+              {areas.map((code) => (
+                <span key={code} className="chip">
+                  {areaName(code)}
+                  <button aria-label={`${areaName(code)}を外す`} onClick={() => removeArea(code)}>
+                    ×
+                  </button>
+                </span>
+              ))}
+              {areas.length > 1 && (
+                <button className="chips-clear" onClick={() => setAreas([])}>
+                  すべて外す
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

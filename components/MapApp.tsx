@@ -498,6 +498,41 @@ export default function MapApp() {
     fitAreas(next);
   };
 
+  // ---- 見ている状態を URL に残す（地図の位置は #ズーム/緯度/経度、それ以外は ?以降）
+  const [urlRead, setUrlRead] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const year = (v: string | null) => YEARS.find((y) => String(y) === v);
+    if (q.get("m") === "pop") setMode("pop");
+    const a = year(q.get("a"));
+    const b = year(q.get("b"));
+    if (a && b && a < b) {
+      setYearA(a);
+      setYearB(b);
+    }
+    const y = year(q.get("y"));
+    if (y) setPopYear(y);
+    const area = q.get("area");
+    if (area) setAreas(area.split(",").filter((c) => /^\d{2}$|^\d{5}$/.test(c)));
+    if (q.get("fade") === "0") setFadeSmall(false);
+    setUrlRead(true);
+  }, []);
+  useEffect(() => {
+    if (!urlRead) return;
+    const q = new URLSearchParams();
+    if (mode === "pop") {
+      q.set("m", "pop");
+      q.set("y", String(popYear));
+    } else {
+      q.set("a", String(yearA));
+      q.set("b", String(yearB));
+      if (!fadeSmall) q.set("fade", "0");
+    }
+    if (areas.length) q.set("area", areas.join(","));
+    const url = `${window.location.pathname}?${q.toString().replace(/%2C/g, ",")}${window.location.hash}`;
+    window.history.replaceState(window.history.state, "", url);
+  }, [urlRead, mode, yearA, yearB, popYear, areas, fadeSmall]);
+
   // 増減率と人口で区分が違うので、切り替えたらチェックを全部つけ直す
   useEffect(() => {
     setBinVisible(Array(9).fill(true));

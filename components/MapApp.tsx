@@ -25,7 +25,7 @@ import {
 } from "@/lib/style";
 
 type Bbox = [number, number, number, number];
-type Place = { code: string; name: string; bbox: Bbox };
+type Place = { code: string; name: string; kana?: string; bbox: Bbox };
 type Places = { prefs: Place[]; cities: Place[] };
 
 const UNITS_MIN_ZOOM = 9;
@@ -441,6 +441,7 @@ export default function MapApp() {
       (places?.prefs ?? []).map((p) => ({
         value: p.code,
         label: p.name,
+        reading: p.kana,
         group: REGIONS.find((r) => Number(p.code) >= r.from && Number(p.code) <= r.to)?.name,
       })),
     [places],
@@ -451,7 +452,13 @@ export default function MapApp() {
         .filter((c) => !prefs.length || prefs.includes(c.code.slice(0, 2)))
         .map((c) => {
           const prefName = prefByCode.get(c.code.slice(0, 2))?.name ?? "";
-          return { value: c.code, label: c.name, group: prefName, sub: prefs.length === 1 ? undefined : prefName };
+          return {
+            value: c.code,
+            label: c.name,
+            reading: c.kana,
+            group: prefName,
+            sub: prefs.length === 1 ? undefined : prefName,
+          };
         }),
     [places, prefs, prefByCode],
   );

@@ -2,10 +2,11 @@
 """data/work/stats から、サイトで使う索引 JSON と対応づけ結果の表を作る。
 
 出力:
-    public/data/places.json        都道府県・市区町村の名前と範囲（移動・ツールチップ用）
+    public/data/places.json        都道府県・市区町村の名前・読み・範囲（移動・検索・ツールチップ用）
     public/data/units/<市区町村コード>.json  市区町村内の地区の一覧（ランキング用）
     data/match_report.md           年ごとの対応づけ結果（README に転記する）
 """
+import csv
 import json
 from pathlib import Path
 
@@ -17,6 +18,9 @@ YEARS = ["2010", "2015", "2020", "2025"]
 
 def main() -> None:
     PUB.mkdir(parents=True, exist_ok=True)
+    # 読み（ひらがな）。scripts/make_kana.py で作る。都道府県は「01000」のように末尾 000
+    with (ROOT / "scripts" / "place_kana.csv").open(encoding="utf-8") as f:
+        kana = {r["code"]: r["kana"] for r in csv.DictReader(f)}
     prefs, cities = [], []
     stats = []
     for p in sorted(WORK.joinpath("stats").glob("*.json")):
@@ -24,8 +28,9 @@ def main() -> None:
         stats.append(s)
         bb = [min(c["bbox"][0] for c in s["cities"]), min(c["bbox"][1] for c in s["cities"]),
               max(c["bbox"][2] for c in s["cities"]), max(c["bbox"][3] for c in s["cities"])]
-        prefs.append({"code": s["pref"], "name": s["pref_name"], "bbox": bb})
-        cities += [{"code": c["code"], "name": c["name"], "bbox": c["bbox"]} for c in s["cities"]]
+        prefs.append({"code": s["pref"], "name": s["pref_name"], "kana": kana.get(s["pref"] + "000", ""), "bbox": bb})
+        cities += [{"code": c["code"], "name": c["name"], "kana": kana.get(c["code"], ""), "bbox": c["bbox"]}
+                   for c in s["cities"]]
     (PUB / "places.json").write_text(json.dumps({"prefs": prefs, "cities": cities}, ensure_ascii=False,
                                                 separators=(",", ":")), encoding="utf-8")
 

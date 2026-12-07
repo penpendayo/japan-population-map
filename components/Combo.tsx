@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { isReading, searchKey } from "@/lib/kana";
 
-export type ComboOption = { value: string; label: string; group?: string; sub?: string };
+/** reading は読み（ひらがな）。ローマ字・かなで探せるようにする */
+export type ComboOption = { value: string; label: string; group?: string; sub?: string; reading?: string };
 
 /** 文字を入れて候補を絞り込み、選ぶ入力欄。複数選べ、選んだものは欄の下に札で並ぶ（× で外す） */
 export default function Combo({
@@ -25,13 +27,24 @@ export default function Combo({
   const [active, setActive] = useState(0);
 
   const q = text.trim().normalize("NFKC");
-  const filtered = useMemo(
-    () =>
-      options
-        .filter((o) => !values.includes(o.value) && (!q || o.label.includes(q) || o.sub?.includes(q)))
-        .slice(0, maxItems),
-    [options, values, q, maxItems],
-  );
+  // 読みを比べる形にしたもの（選択肢ごとに 1回だけ作る）
+  const keys = useMemo(() => new Map(options.map((o) => [o.value, o.reading ? searchKey(o.reading) : ""])), [options]);
+  const filtered = useMemo(() => {
+    const rest = options.filter((o) => !values.includes(o.value));
+    if (!q) return rest.slice(0, maxItems);
+    // 名前（漢字など）の一致に加え、ローマ字・かなの入力は読みでも探す（「osa」→ 大阪）
+    const k = isReading(q) ? searchKey(q) : "";
+    const score = (o: ComboOption) => {
+      const key = keys.get(o.value) ?? "";
+      if (o.label.startsWith(q) || (k && key.startsWith(k))) return 2;
+      if (o.label.includes(q) || o.sub?.includes(q) || (k.length >= 3 && key.includes(k))) return 1;
+      return 0;
+    };
+    const hits = rest.map((o) => ({ o, s: score(o) })).filter((x) => x.s > 0);
+    // 先頭から一致するものを先に（同じ順位なら元の並び＝コード順）
+    hits.sort((a, b) => b.s - a.s);
+    return hits.map((x) => x.o).slice(0, maxItems);
+  }, [options, values, q, keys, maxItems]);
 
   useEffect(() => setActive(0), [q, open]);
 
